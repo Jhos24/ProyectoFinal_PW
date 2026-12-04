@@ -1,19 +1,21 @@
-import { CommonModule, isPlatformBrowser } from '@angular/common';
+import { CommonModule, DatePipe, isPlatformBrowser } from '@angular/common';
 import {
   AfterViewInit,
   ChangeDetectorRef,
   Component,
   ElementRef,
   Inject,
-  Input,
-  OnChanges,
   OnDestroy,
   PLATFORM_ID,
-  SimpleChanges,
   ViewChild,
 } from '@angular/core';
 import { FormsModule } from '@angular/forms';
-import { DashboardMetricas, EstadoIncidente, Incidente } from '../../models/incidente.model';
+import {
+  DashboardMetricas,
+  EstadoIncidente,
+  Incidente,
+  SeguimientoItem,
+} from '../../models/incidente.model';
 import { EcolifeApiService } from '../../services/ecolife-api.service';
 
 interface LeafletMapLike {
@@ -34,20 +36,14 @@ interface LeafletGlobalLike {
 }
 
 /**
- * Módulo 2: Panel de Fiscalización (Centro de Monitoreo - Vista Desktop).
- * Controlador modular Angular + Bootstrap 5 para métricas KPI, mapa Leaflet y bandeja de incidentes.
+ * Módulo 2: Panel de Fiscalización (Centro de Monitoreo - Responsive Bootstrap 5).
  */
 @Component({
   selector: 'app-fiscalizacion',
   standalone: true,
-  imports: [CommonModule, FormsModule],
+  imports: [CommonModule, FormsModule, DatePipe],
   template: `
-    <section
-      id="view-dashboard"
-      class="module-section"
-      [class.active-view]="isActive"
-      aria-labelledby="heading-dashboard"
-    >
+    <section id="view-dashboard" class="module-section active-view" aria-labelledby="heading-dashboard">
       <div class="dashboard-container container-fluid px-0">
         <!-- Barra Superior de Control de Fiscalización -->
         <div class="dashboard-header-bar d-flex align-items-center justify-content-between flex-wrap gap-3">
@@ -57,196 +53,241 @@ interface LeafletGlobalLike {
               Monitoreo y respuesta táctica ante vertederos ilegales en Huancayo Metropolitano.
             </p>
           </div>
-          <button
-            type="button"
-            id="btn-refresh-dashboard"
-            class="btn btn-secondary"
-            [class.rotating]="isRefreshing"
-            aria-label="Sincronizar datos con la API de FastAPI"
-            (click)="onRefresh()"
-          >
-            <span aria-hidden="true">🔄</span> Sincronizar en Vivo
-          </button>
-        </div>
-
-        <!-- Tarjetas de Métricas (KPIs con Bootstrap grid + card) -->
-        <div class="kpi-grid" role="region" aria-label="Indicadores Clave de Desempeño">
-          <!-- KPI 1: Total Alertas -->
-          <div class="kpi-card card kpi-total">
-            <div class="kpi-header">
-              <span class="kpi-label">Total de Alertas</span>
-              <div class="kpi-icon-badge" aria-hidden="true">📊</div>
-            </div>
-            <span id="kpi-total-val" class="kpi-value">{{ metricas.totalAlertas }}</span>
-            <span class="kpi-meta">Reportes ciudadanos acumulados</span>
-          </div>
-
-          <!-- KPI 2: Puntos Críticos -->
-          <div class="kpi-card card kpi-critical">
-            <div class="kpi-header">
-              <span class="kpi-label">Puntos Críticos</span>
-              <div class="kpi-icon-badge" aria-hidden="true">⚠️</div>
-            </div>
-            <span id="kpi-critical-val" class="kpi-value">{{ metricas.puntosCriticos }}</span>
-            <span class="kpi-meta">Alta gravedad / Riesgo sanitario</span>
-          </div>
-
-          <!-- KPI 3: Alertas Atendidas -->
-          <div class="kpi-card card kpi-resolved">
-            <div class="kpi-header">
-              <span class="kpi-label">Alertas Atendidas</span>
-              <div class="kpi-icon-badge" aria-hidden="true">✅</div>
-            </div>
-            <span id="kpi-resolved-val" class="kpi-value">{{ metricas.alertasAtendidas }}</span>
-            <span class="kpi-meta">Remediación y limpieza completada</span>
-          </div>
-
-          <!-- KPI 4: Tiempo Promedio de Respuesta -->
-          <div class="kpi-card card kpi-time">
-            <div class="kpi-header">
-              <span class="kpi-label">Tiempo Promedio</span>
-              <div class="kpi-icon-badge" aria-hidden="true">⏱️</div>
-            </div>
-            <span id="kpi-time-val" class="kpi-value">{{ metricas.tiempoPromedioRespuesta }}</span>
-            <span class="kpi-meta">Objetivo municipal: &lt; 6.0 hrs</span>
+          <div class="d-flex align-items-center gap-2 flex-wrap">
+            @if (!api.isAuthenticated()) {
+              <button
+                type="button"
+                class="btn btn-outline-success"
+                (click)="api.requestLoginModal()"
+              >
+                🔐 Iniciar Sesión Fiscalizador
+              </button>
+            }
+            <button
+              type="button"
+              id="btn-refresh-dashboard"
+              class="btn btn-secondary"
+              [class.rotating]="isRefreshing"
+              aria-label="Sincronizar datos con la API de FastAPI"
+              (click)="onRefresh()"
+            >
+              <span aria-hidden="true">🔄</span> Sincronizar en Vivo
+            </button>
           </div>
         </div>
 
-        <!-- Grilla Principal Desktop: Mapa Topográfico + Bandeja de Incidentes -->
-        <div class="desktop-main-grid">
+        @if (dashboardError) {
+          <div class="alert alert-danger rounded-4 mb-0" role="alert">
+            ⚠️ {{ dashboardError }}
+          </div>
+        }
+
+        <!-- Tarjetas de Métricas (KPIs con Bootstrap Grid Responsive) -->
+        <div class="row g-3" role="region" aria-label="Indicadores Clave de Desempeño">
+          <div class="col-12 col-sm-6 col-xl-3">
+            <div class="kpi-card card kpi-total h-100">
+              <div class="kpi-header">
+                <span class="kpi-label">Total de Alertas</span>
+                <div class="kpi-icon-badge" aria-hidden="true">📊</div>
+              </div>
+              <span id="kpi-total-val" class="kpi-value">{{ metricas.totalAlertas }}</span>
+              <span class="kpi-meta">Reportes ciudadanos acumulados</span>
+            </div>
+          </div>
+
+          <div class="col-12 col-sm-6 col-xl-3">
+            <div class="kpi-card card kpi-critical h-100">
+              <div class="kpi-header">
+                <span class="kpi-label">Puntos Críticos</span>
+                <div class="kpi-icon-badge" aria-hidden="true">⚠️</div>
+              </div>
+              <span id="kpi-critical-val" class="kpi-value">{{ metricas.puntosCriticos }}</span>
+              <span class="kpi-meta">Alta gravedad / Riesgo sanitario</span>
+            </div>
+          </div>
+
+          <div class="col-12 col-sm-6 col-xl-3">
+            <div class="kpi-card card kpi-resolved h-100">
+              <div class="kpi-header">
+                <span class="kpi-label">Alertas Atendidas</span>
+                <div class="kpi-icon-badge" aria-hidden="true">✅</div>
+              </div>
+              <span id="kpi-resolved-val" class="kpi-value">{{ metricas.alertasAtendidas }}</span>
+              <span class="kpi-meta">Remediación y limpieza completada</span>
+            </div>
+          </div>
+
+          <div class="col-12 col-sm-6 col-xl-3">
+            <div class="kpi-card card kpi-time h-100">
+              <div class="kpi-header">
+                <span class="kpi-label">Tiempo Promedio</span>
+                <div class="kpi-icon-badge" aria-hidden="true">⏱️</div>
+              </div>
+              <span id="kpi-time-val" class="kpi-value">{{ metricas.tiempoPromedioRespuesta }}</span>
+              <span class="kpi-meta">Objetivo municipal: &lt; 6.0 hrs</span>
+            </div>
+          </div>
+        </div>
+
+        <!-- Grilla Principal Responsive: Mapa Topográfico + Bandeja de Incidentes -->
+        <div class="row g-4 align-items-stretch">
           <!-- Columna Izquierda: Mapa Topográfico Metropolitano -->
-          <div class="map-card-wrapper card" role="region" aria-labelledby="heading-map">
-            <div class="card-title-group">
-              <h2 id="heading-map" class="card-heading">Topografía Metropolitana e Incidentes</h2>
-              <span class="code-badge badge">Huancayo • El Tambo • Chilca</span>
-            </div>
-
-            <!-- Contenedor del Mapa Leaflet -->
-            <div
-              #huancayoMapContainer
-              id="huancayo-map"
-              class="map-container-box"
-              role="application"
-              aria-label="Mapa interactivo con incidentes en Huancayo"
-            ></div>
-
-            <!-- Leyenda del Mapa -->
-            <div class="map-legend" aria-hidden="true">
-              <div class="legend-item">
-                <span class="legend-dot dot-critical"></span>
-                <span>Crítico / Pendiente</span>
+          <div class="col-12 col-xl-5">
+            <div class="map-card-wrapper card h-100" role="region" aria-labelledby="heading-map">
+              <div class="card-title-group">
+                <h2 id="heading-map" class="card-heading">Topografía Metropolitana e Incidentes</h2>
+                <span class="code-badge badge">Huancayo • El Tambo • Chilca</span>
               </div>
-              <div class="legend-item">
-                <span class="legend-dot dot-process"></span>
-                <span>En Proceso</span>
-              </div>
-              <div class="legend-item">
-                <span class="legend-dot dot-resolved"></span>
-                <span>Resuelto</span>
+
+              <div
+                #huancayoMapContainer
+                id="huancayo-map"
+                class="map-container-box"
+                role="application"
+                aria-label="Mapa interactivo con incidentes en Huancayo"
+              ></div>
+
+              <div class="map-legend" aria-hidden="true">
+                <div class="legend-item">
+                  <span class="legend-dot dot-critical"></span>
+                  <span>Crítico / Pendiente</span>
+                </div>
+                <div class="legend-item">
+                  <span class="legend-dot dot-process"></span>
+                  <span>En Proceso</span>
+                </div>
+                <div class="legend-item">
+                  <span class="legend-dot dot-resolved"></span>
+                  <span>Resuelto</span>
+                </div>
               </div>
             </div>
           </div>
 
-          <!-- Columna Derecha: Bandeja de Incidentes (Tabla Bootstrap) -->
-          <div class="table-card-wrapper card" role="region" aria-labelledby="heading-table">
-            <div class="card-title-group">
-              <h2 id="heading-table" class="card-heading">Bandeja de Incidentes</h2>
-            </div>
-
-            <!-- Barra de Herramientas de la Tabla -->
-            <div class="table-toolbar d-flex align-items-center justify-content-between flex-wrap gap-2">
-              <div class="search-input-wrapper">
-                <span class="search-icon" aria-hidden="true">🔍</span>
-                <input
-                  type="text"
-                  id="search-incident-input"
-                  name="searchQuery"
-                  class="form-control search-input"
-                  placeholder="Buscar por código, calle o distrito..."
-                  aria-label="Buscar incidentes"
-                  [(ngModel)]="searchQuery"
-                  (ngModelChange)="aplicarFiltros()"
-                />
+          <!-- Columna Derecha: Bandeja de Incidentes -->
+          <div class="col-12 col-xl-7">
+            <div class="table-card-wrapper card h-100" role="region" aria-labelledby="heading-table">
+              <div class="card-title-group">
+                <h2 id="heading-table" class="card-heading">Bandeja de Incidentes</h2>
+                <span class="badge bg-success-subtle text-success-emphasis rounded-pill">
+                  {{ filteredIncidents.length }} mostrados
+                </span>
               </div>
 
-              <select
-                id="filter-status-select"
-                name="filterStatus"
-                class="form-select filter-select w-auto"
-                aria-label="Filtrar por estado"
-                [(ngModel)]="filterStatus"
-                (ngModelChange)="aplicarFiltros()"
-              >
-                <option value="Todos">Todos los Estados</option>
-                <option value="Pendiente">Pendiente</option>
-                <option value="En proceso">En proceso</option>
-                <option value="Resuelto">Resuelto</option>
-              </select>
-            </div>
+              <!-- Filtros Bootstrap Grid -->
+              <div class="row g-2 mb-3">
+                <div class="col-12 col-md-5">
+                  <div class="search-input-wrapper w-100">
+                    <span class="search-icon" aria-hidden="true">🔍</span>
+                    <input
+                      type="text"
+                      id="search-incident-input"
+                      name="searchQuery"
+                      class="form-control search-input"
+                      placeholder="Buscar código, calle..."
+                      aria-label="Buscar incidentes"
+                      [(ngModel)]="searchQuery"
+                      (ngModelChange)="aplicarFiltrosLocales()"
+                    />
+                  </div>
+                </div>
 
-            <!-- Tabla de Datos Accesible -->
-            <div class="table-responsive">
-              <table
-                class="table table-hover align-middle incident-table mb-0"
-                aria-label="Lista de incidentes ambientales recibidos"
-              >
-                <thead>
-                  <tr>
-                    <th scope="col">ID / Código</th>
-                    <th scope="col">Ubicación</th>
-                    <th scope="col">Tipo de Residuo</th>
-                    <th scope="col">Estado</th>
-                    <th scope="col">Acción</th>
-                  </tr>
-                </thead>
-                <tbody id="incident-table-body">
-                  @if (isLoading && allIncidents.length === 0) {
+                <div class="col-12 col-sm-6 col-md-3">
+                  <select
+                    id="filter-status-select"
+                    name="filterStatus"
+                    class="form-select filter-select w-100"
+                    aria-label="Filtrar por estado"
+                    [(ngModel)]="filterStatus"
+                    (ngModelChange)="cargarDatosDashboard()"
+                  >
+                    <option value="Todos">Todos los Estados</option>
+                    <option value="Pendiente">Pendiente</option>
+                    <option value="En proceso">En proceso</option>
+                    <option value="Resuelto">Resuelto</option>
+                  </select>
+                </div>
+
+                <div class="col-12 col-sm-6 col-md-4">
+                  <select
+                    id="filter-district-select"
+                    name="filterDistrict"
+                    class="form-select filter-select w-100"
+                    aria-label="Filtrar por distrito"
+                    [(ngModel)]="filterDistrict"
+                    (ngModelChange)="cargarDatosDashboard()"
+                  >
+                    <option value="Todos">Todos los Distritos</option>
+                    @for (dist of distritos; track dist) {
+                      <option [value]="dist">{{ dist }}</option>
+                    }
+                  </select>
+                </div>
+              </div>
+
+              <div class="table-responsive">
+                <table
+                  class="table table-hover align-middle incident-table mb-0"
+                  aria-label="Lista de incidentes ambientales recibidos"
+                >
+                  <thead>
                     <tr>
-                      <td colspan="5" class="text-center py-4">Cargando reportes desde la API...</td>
+                      <th scope="col">ID / Código</th>
+                      <th scope="col">Ubicación</th>
+                      <th scope="col">Residuo</th>
+                      <th scope="col">Estado</th>
+                      <th scope="col">Acción</th>
                     </tr>
-                  } @else if (filteredIncidents.length === 0) {
-                    <tr>
-                      <td colspan="5" class="text-center py-4" style="color: var(--eco-slate-500);">
-                        No se encontraron reportes con los filtros aplicados.
-                      </td>
-                    </tr>
-                  } @else {
-                    @for (inc of filteredIncidents; track inc.id) {
+                  </thead>
+                  <tbody id="incident-table-body">
+                    @if (isLoading && allIncidents.length === 0) {
                       <tr>
-                        <td>
-                          <span class="code-badge badge">{{ inc.codigoAlerta }}</span>
-                        </td>
-                        <td>
-                          <div class="location-cell">
-                            <span class="location-address">{{ inc.direccionReferencia }}</span>
-                            <span class="location-district">📍 {{ inc.distrito }}</span>
-                          </div>
-                        </td>
-                        <td>
-                          <strong style="color: var(--eco-slate-900); font-size: 0.825rem;">
-                            {{ inc.tipoResiduo }}
-                          </strong>
-                        </td>
-                        <td>
-                          <span class="status-pill badge rounded-pill" [ngClass]="getStatusClass(inc.estado)">
-                            ● {{ inc.estado }}
-                          </span>
-                        </td>
-                        <td>
-                          <button
-                            type="button"
-                            class="btn btn-action-table"
-                            [attr.aria-label]="'Atender reporte ' + inc.codigoAlerta"
-                            (click)="abrirModalAccion(inc)"
-                          >
-                            Atender / Detalle
-                          </button>
+                        <td colspan="5" class="text-center py-4">Cargando reportes desde SQL Server...</td>
+                      </tr>
+                    } @else if (filteredIncidents.length === 0) {
+                      <tr>
+                        <td colspan="5" class="text-center py-4 text-muted">
+                          No se encontraron reportes con los filtros aplicados.
                         </td>
                       </tr>
+                    } @else {
+                      @for (inc of filteredIncidents; track inc.id) {
+                        <tr>
+                          <td>
+                            <span class="code-badge badge">{{ inc.codigoAlerta }}</span>
+                          </td>
+                          <td>
+                            <div class="location-cell">
+                              <span class="location-address">{{ inc.direccionReferencia }}</span>
+                              <span class="location-district">📍 {{ inc.distrito }}</span>
+                            </div>
+                          </td>
+                          <td>
+                            <strong style="color: var(--eco-slate-900); font-size: 0.825rem;">
+                              {{ inc.tipoResiduo }}
+                            </strong>
+                          </td>
+                          <td>
+                            <span class="status-pill badge rounded-pill" [ngClass]="getStatusClass(inc.estado)">
+                              ● {{ inc.estado }}
+                            </span>
+                          </td>
+                          <td>
+                            <button
+                              type="button"
+                              class="btn btn-action-table"
+                              [attr.aria-label]="'Atender reporte ' + inc.codigoAlerta"
+                              (click)="abrirModalAccion(inc)"
+                            >
+                              Atender / Detalle
+                            </button>
+                          </td>
+                        </tr>
+                      }
                     }
-                  }
-                </tbody>
-              </table>
+                  </tbody>
+                </table>
+              </div>
             </div>
           </div>
         </div>
@@ -263,7 +304,7 @@ interface LeafletGlobalLike {
       aria-labelledby="modal-action-title"
       (click)="onModalOverlayClick($event)"
     >
-      <div class="modal-dialog modal-dialog-centered">
+      <div class="modal-dialog modal-lg modal-dialog-centered modal-dialog-scrollable">
         <div class="modal-content">
           <div class="modal-header">
             <div>
@@ -286,6 +327,19 @@ interface LeafletGlobalLike {
           </div>
 
           <div class="modal-body">
+            @if (!api.isAuthenticated()) {
+              <div class="alert alert-warning d-flex flex-wrap align-items-center justify-content-between gap-2 py-2 px-3 small">
+                <span>🔒 Inicia sesión como <strong>Fiscalizador</strong> para guardar cambios de estado en SQL Server.</span>
+                <button
+                  type="button"
+                  class="btn btn-sm btn-warning fw-bold"
+                  (click)="api.requestLoginModal()"
+                >
+                  Iniciar Sesión
+                </button>
+              </div>
+            }
+
             @if (selectedIncidentForAction?.evidenciaUrl) {
               <img
                 id="modal-action-img"
@@ -295,53 +349,92 @@ interface LeafletGlobalLike {
               />
             }
 
-            <div>
-              <strong style="font-size: 0.85rem; color: var(--eco-slate-500); display: block;">
-                Ubicación:
-              </strong>
-              <span id="modal-action-address" style="font-weight: 600; color: var(--eco-slate-900);">
-                {{ selectedIncidentForAction?.direccionReferencia }} ({{ selectedIncidentForAction?.distrito }})
-              </span>
+            <div class="row g-2 small">
+              <div class="col-12 col-sm-8">
+                <strong class="text-muted d-block">Ubicación:</strong>
+                <span id="modal-action-address" class="fw-semibold text-dark">
+                  {{ selectedIncidentForAction?.direccionReferencia }} ({{ selectedIncidentForAction?.distrito }})
+                </span>
+              </div>
+              <div class="col-12 col-sm-4">
+                <strong class="text-muted d-block">Gravedad:</strong>
+                <span class="badge bg-secondary-subtle text-dark">
+                  {{ selectedIncidentForAction?.gravedad }}
+                </span>
+              </div>
             </div>
 
             <div>
-              <strong style="font-size: 0.85rem; color: var(--eco-slate-500); display: block;">
-                Detalles del Ciudadano:
-              </strong>
+              <strong class="small text-muted d-block">Detalles del Ciudadano:</strong>
               <p
                 id="modal-action-details"
-                class="mb-0 mt-1"
-                style="font-size: 0.9rem; color: var(--eco-slate-700); background: var(--eco-slate-100); padding: 0.6rem 0.85rem; border-radius: var(--radius-sm);"
+                class="mb-0 mt-1 small text-dark bg-light p-2 rounded-3"
               >
                 {{ selectedIncidentForAction?.detalles }}
               </p>
             </div>
 
-            <div class="form-group mb-2">
-              <label class="form-label" for="select-new-status">Actualizar Estado:</label>
-              <select
-                id="select-new-status"
-                name="nuevoEstado"
-                class="form-select select-input"
-                [(ngModel)]="nuevoEstado"
-              >
-                <option value="Pendiente">Pendiente (En espera de inspección)</option>
-                <option value="En proceso">En proceso (Brigada y volquete asignados)</option>
-                <option value="Resuelto">Resuelto (Remediación y limpieza efectuada)</option>
-              </select>
+            <div class="row g-3">
+              <div class="col-12 col-md-5">
+                <label class="form-label" for="select-new-status">Actualizar Estado:</label>
+                <select
+                  id="select-new-status"
+                  name="nuevoEstado"
+                  class="form-select select-input"
+                  [(ngModel)]="nuevoEstado"
+                  (ngModelChange)="modalError = null"
+                >
+                  <option value="Pendiente">Pendiente (En espera de inspección)</option>
+                  <option value="En proceso">En proceso (Brigada y volquete asignados)</option>
+                  <option value="Resuelto">Resuelto (Remediación y limpieza efectuada)</option>
+                </select>
+              </div>
+
+              <div class="col-12 col-md-7">
+                <label class="form-label" for="input-action-notes">
+                  Observaciones del Fiscalizador:
+                  @if (nuevoEstado === 'Resuelto') {
+                    <span class="text-danger">*</span>
+                  }
+                </label>
+                <textarea
+                  id="input-action-notes"
+                  name="observaciones"
+                  class="form-control textarea-input"
+                  [class.is-invalid]="!!notesError"
+                  rows="2"
+                  placeholder="Acta de inspección, empresa responsable o destino de residuos..."
+                  [(ngModel)]="observacionesFiscalizacion"
+                  (ngModelChange)="notesError = null; modalError = null"
+                ></textarea>
+                @if (notesError) {
+                  <div class="invalid-feedback d-block">{{ notesError }}</div>
+                }
+              </div>
             </div>
 
-            <div class="form-group mb-0">
-              <label class="form-label" for="input-action-notes">Observaciones del Fiscalizador:</label>
-              <textarea
-                id="input-action-notes"
-                name="observaciones"
-                class="form-control textarea-input"
-                rows="2"
-                placeholder="Ingresar acta de inspección, empresa responsable o destino de residuos..."
-                [(ngModel)]="observacionesFiscalizacion"
-              ></textarea>
-            </div>
+            @if (modalError) {
+              <div class="alert alert-danger py-2 px-3 mb-0 small" role="alert">
+                ⚠️ {{ modalError }}
+              </div>
+            }
+
+            @if (historialIncidente.length > 0) {
+              <div class="border-top pt-3 mt-1">
+                <strong class="small text-muted d-block mb-2">Historial de Seguimiento (3FN):</strong>
+                <ul class="list-group list-group-flush small">
+                  @for (h of historialIncidente; track h.idSeguimiento) {
+                    <li class="list-group-item px-0 py-1 d-flex justify-content-between flex-wrap gap-1">
+                      <span>
+                        <strong>{{ h.estadoNuevo }}</strong>
+                        @if (h.observaciones) { — {{ h.observaciones }} }
+                      </span>
+                      <span class="text-muted">{{ h.fechaCambio | date: 'dd/MM HH:mm' }}</span>
+                    </li>
+                  }
+                </ul>
+              </div>
+            }
           </div>
 
           <div class="modal-footer">
@@ -368,40 +461,51 @@ interface LeafletGlobalLike {
     </div>
   `,
 })
-export class FiscalizacionComponent implements AfterViewInit, OnChanges, OnDestroy {
-  @Input() isActive = false;
-  @Input() refreshTrigger = 0;
-
+export class FiscalizacionComponent implements AfterViewInit, OnDestroy {
   @ViewChild('huancayoMapContainer') mapContainerRef?: ElementRef<HTMLDivElement>;
 
+  readonly distritos = [
+    'Huancayo Centro',
+    'El Tambo',
+    'Chilca',
+    'Pilcomayo',
+    'San Agustín de Cajas',
+    'Huancán',
+  ];
+
   metricas: DashboardMetricas = {
-    totalAlertas: 6,
-    puntosCriticos: 2,
-    alertasAtendidas: 2,
-    tiempoPromedioRespuesta: '3.5 horas',
-    alertasPendientes: 3,
-    alertasEnProceso: 1,
+    totalAlertas: 0,
+    puntosCriticos: 0,
+    alertasAtendidas: 0,
+    tiempoPromedioRespuesta: '0.0 horas',
+    alertasPendientes: 0,
+    alertasEnProceso: 0,
   };
 
   allIncidents: Incidente[] = [];
   filteredIncidents: Incidente[] = [];
   searchQuery = '';
   filterStatus = 'Todos';
+  filterDistrict = 'Todos';
 
   isLoading = false;
   isRefreshing = false;
   isSavingStatus = false;
+  dashboardError: string | null = null;
 
   selectedIncidentForAction: Incidente | null = null;
+  historialIncidente: SeguimientoItem[] = [];
   nuevoEstado: EstadoIncidente = 'Pendiente';
   observacionesFiscalizacion = '';
+  notesError: string | null = null;
+  modalError: string | null = null;
 
   private readonly isBrowser: boolean;
   private leafletMap: LeafletMapLike | null = null;
   private incidentMarkers: unknown[] = [];
 
   constructor(
-    private readonly api: EcolifeApiService,
+    readonly api: EcolifeApiService,
     private readonly cdr: ChangeDetectorRef,
     @Inject(PLATFORM_ID) platformId: object,
   ) {
@@ -411,21 +515,10 @@ export class FiscalizacionComponent implements AfterViewInit, OnChanges, OnDestr
   ngAfterViewInit(): void {
     if (!this.isBrowser) return;
     this.initHuancayoMap();
+    setTimeout(() => {
+      this.leafletMap?.invalidateSize();
+    }, 150);
     void this.cargarDatosDashboard();
-  }
-
-  ngOnChanges(changes: SimpleChanges): void {
-    if (!this.isBrowser) return;
-
-    if (changes['isActive'] && this.isActive) {
-      setTimeout(() => {
-        this.leafletMap?.invalidateSize();
-      }, 150);
-    }
-
-    if (changes['refreshTrigger'] && !changes['refreshTrigger'].firstChange) {
-      void this.cargarDatosDashboard();
-    }
   }
 
   ngOnDestroy(): void {
@@ -475,24 +568,22 @@ export class FiscalizacionComponent implements AfterViewInit, OnChanges, OnDestr
 
   async cargarDatosDashboard(): Promise<void> {
     this.isLoading = true;
+    this.dashboardError = null;
     try {
       const [metricas, incidentes] = await Promise.all([
         this.api.obtenerMetricas(),
-        this.api.listarIncidentes(),
+        this.api.listarIncidentes({
+          estado: this.filterStatus,
+          distrito: this.filterDistrict,
+        }),
       ]);
 
-      this.metricas = {
-        ...metricas,
-        totalAlertas: metricas.totalAlertas ?? 0,
-        puntosCriticos: metricas.puntosCriticos ?? 0,
-        alertasAtendidas: metricas.alertasAtendidas ?? 0,
-        tiempoPromedioRespuesta: metricas.tiempoPromedioRespuesta ?? '3.5 horas',
-      };
+      this.metricas = metricas;
       this.allIncidents = incidentes;
-      this.aplicarFiltros();
-      this.renderMapMarkers(this.allIncidents);
+      this.aplicarFiltrosLocales();
+      this.renderMapMarkers(this.filteredIncidents);
     } catch (err) {
-      console.error('Error cargando datos del dashboard:', err);
+      this.dashboardError = err instanceof Error ? err.message : 'Error cargando monitoreo.';
     } finally {
       this.isLoading = false;
       this.cdr.markForCheck();
@@ -509,21 +600,18 @@ export class FiscalizacionComponent implements AfterViewInit, OnChanges, OnDestr
     });
   }
 
-  aplicarFiltros(): void {
+  aplicarFiltrosLocales(): void {
     const query = this.searchQuery.toLowerCase().trim();
-    const status = this.filterStatus || 'Todos';
-
     this.filteredIncidents = this.allIncidents.filter((inc) => {
-      const coincideEstado = status === 'Todos' || inc.estado === status;
-      const coincideTexto =
+      return (
         !query ||
         inc.codigoAlerta.toLowerCase().includes(query) ||
         inc.direccionReferencia.toLowerCase().includes(query) ||
         inc.distrito.toLowerCase().includes(query) ||
-        inc.tipoResiduo.toLowerCase().includes(query);
-
-      return coincideEstado && coincideTexto;
+        inc.tipoResiduo.toLowerCase().includes(query)
+      );
     });
+    this.renderMapMarkers(this.filteredIncidents);
   }
 
   getStatusClass(estado: string): string {
@@ -566,7 +654,6 @@ export class FiscalizacionComponent implements AfterViewInit, OnChanges, OnDestr
             color: white;
             font-size: 14px;
             font-weight: 800;
-            transition: transform 0.2s ease;
           ">
             ${inc.gravedad === 'Crítica' ? '⚠️' : '📍'}
           </div>
@@ -594,14 +681,25 @@ export class FiscalizacionComponent implements AfterViewInit, OnChanges, OnDestr
     });
   }
 
-  abrirModalAccion(inc: Incidente): void {
+  async abrirModalAccion(inc: Incidente): Promise<void> {
     this.selectedIncidentForAction = inc;
     this.nuevoEstado = (inc.estado as EstadoIncidente) || 'Pendiente';
     this.observacionesFiscalizacion = inc.observacionesFiscalizacion || '';
+    this.notesError = null;
+    this.modalError = null;
+    this.historialIncidente = [];
+
+    try {
+      this.historialIncidente = await this.api.obtenerHistorial(inc.id);
+      this.cdr.markForCheck();
+    } catch {
+      // Historial opcional si falla lectura puntual
+    }
   }
 
   cerrarModalAccion(): void {
     this.selectedIncidentForAction = null;
+    this.historialIncidente = [];
   }
 
   onModalOverlayClick(event: MouseEvent): void {
@@ -613,19 +711,29 @@ export class FiscalizacionComponent implements AfterViewInit, OnChanges, OnDestr
   async guardarEstado(): Promise<void> {
     if (!this.selectedIncidentForAction) return;
 
+    if (!this.api.isAuthenticated()) {
+      this.modalError = 'Debes iniciar sesión como Fiscalizador para actualizar el estado.';
+      this.api.requestLoginModal();
+      return;
+    }
+
+    const obs = this.observacionesFiscalizacion.trim();
+    if (this.nuevoEstado === 'Resuelto' && obs.length < 5) {
+      this.notesError = 'Para marcar como Resuelto, describe la remediación (mín. 5 caracteres).';
+      return;
+    }
+
     this.isSavingStatus = true;
+    this.modalError = null;
     try {
       await this.api.actualizarEstado(this.selectedIncidentForAction.id, {
         estado: this.nuevoEstado,
-        observacionesFiscalizacion: this.observacionesFiscalizacion.trim(),
+        observacionesFiscalizacion: obs,
       });
       this.cerrarModalAccion();
       await this.cargarDatosDashboard();
     } catch (err) {
-      const msg = err instanceof Error ? err.message : String(err);
-      if (this.isBrowser) {
-        alert(`Error al actualizar estado: ${msg}`);
-      }
+      this.modalError = err instanceof Error ? err.message : String(err);
     } finally {
       this.isSavingStatus = false;
       this.cdr.markForCheck();

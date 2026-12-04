@@ -1,7 +1,8 @@
 import { CommonModule, isPlatformBrowser } from '@angular/common';
-import { ChangeDetectorRef, Component, EventEmitter, Inject, Input, Output, PLATFORM_ID } from '@angular/core';
+import { ChangeDetectorRef, Component, Inject, OnInit, PLATFORM_ID } from '@angular/core';
 import { FormsModule } from '@angular/forms';
-import { Incidente, IncidenteCreatePayload } from '../../models/incidente.model';
+import { Router } from '@angular/router';
+import { IncidenteCreatePayload } from '../../models/incidente.model';
 import { EcolifeApiService } from '../../services/ecolife-api.service';
 
 interface WasteOption {
@@ -11,22 +12,16 @@ interface WasteOption {
 }
 
 /**
- * Módulo 1: Vista Ciudadano (Mobile-First).
- * Refactorizado en componente modular Angular + Bootstrap 5.
+ * Módulo 1: Vista Ciudadano (Mobile-First) con Bootstrap 5 y validaciones inline.
  */
 @Component({
   selector: 'app-ciudadano',
   standalone: true,
   imports: [CommonModule, FormsModule],
   template: `
-    <section
-      id="view-citizen"
-      class="module-section"
-      [class.active-view]="isActive"
-      aria-labelledby="heading-citizen"
-    >
+    <section id="view-citizen" class="module-section active-view" aria-labelledby="heading-citizen">
       <div class="citizen-container container px-0">
-        <!-- Hero Card Cívico (Bootstrap card) -->
+        <!-- Hero Card Cívico -->
         <div class="citizen-hero-card card border-0">
           <div class="card-body p-0">
             <h1 id="heading-citizen" class="citizen-hero-title">Reporte de Alerta Verde</h1>
@@ -37,7 +32,19 @@ interface WasteOption {
           </div>
         </div>
 
-        <!-- Formulario Alerta Verde (Bootstrap card + form controls) -->
+        @if (formAlertMessage) {
+          <div class="alert alert-danger alert-dismissible fade show rounded-4 mb-3" role="alert">
+            <span>⚠️ {{ formAlertMessage }}</span>
+            <button
+              type="button"
+              class="btn-close"
+              aria-label="Cerrar alerta"
+              (click)="formAlertMessage = null"
+            ></button>
+          </div>
+        }
+
+        <!-- Formulario Alerta Verde -->
         <form
           id="form-green-alert"
           class="alert-form-card card"
@@ -93,11 +100,8 @@ interface WasteOption {
                 </span>
               </div>
 
-              <input type="hidden" id="input-lat" name="latitude" [value]="latitud" />
-              <input type="hidden" id="input-lng" name="longitude" [value]="longitud" />
-
-              <div class="manual-location-inputs row g-2 mt-2 mx-0">
-                <div class="col-12 col-sm-6 p-0 pe-sm-1">
+              <div class="row g-2 mt-2">
+                <div class="col-12 col-sm-6">
                   <label for="input-district" class="form-help d-block mb-1">Distrito de Huancayo:</label>
                   <select
                     id="input-district"
@@ -112,17 +116,43 @@ interface WasteOption {
                     }
                   </select>
                 </div>
-                <div class="col-12 col-sm-6 p-0 ps-sm-1">
-                  <label for="input-address" class="form-help d-block mb-1">Dirección o Referencia:</label>
+                <div class="col-12 col-sm-6">
+                  <label for="input-address" class="form-help d-block mb-1">Dirección o Referencia: *</label>
                   <input
                     type="text"
                     id="input-address"
                     name="direccion"
                     class="form-control input-text"
+                    [class.is-invalid]="!!errors.direccion"
                     placeholder="Ej. Av. Ferrocarril y Shullcas"
+                    maxlength="255"
                     required
                     [(ngModel)]="direccion"
+                    (ngModelChange)="errors.direccion = undefined"
                   />
+                  @if (errors.direccion) {
+                    <div class="invalid-feedback d-block">{{ errors.direccion }}</div>
+                  }
+                </div>
+                <div class="col-12">
+                  <label for="input-dni-reportante" class="form-help d-block mb-1">
+                    DNI del Ciudadano (opcional, vincula con Padrón de Personas):
+                  </label>
+                  <input
+                    type="text"
+                    id="input-dni-reportante"
+                    name="dniReportante"
+                    class="form-control input-text"
+                    [class.is-invalid]="!!errors.dniReportante"
+                    placeholder="Ej: 71234567 (8 dígitos)"
+                    maxlength="8"
+                    inputmode="numeric"
+                    [(ngModel)]="dniReportante"
+                    (ngModelChange)="errors.dniReportante = undefined"
+                  />
+                  @if (errors.dniReportante) {
+                    <div class="invalid-feedback d-block">{{ errors.dniReportante }}</div>
+                  }
                 </div>
               </div>
             </div>
@@ -132,21 +162,23 @@ interface WasteOption {
           <div class="form-group mb-4">
             <fieldset class="border-0 m-0 p-0">
               <legend class="form-label">2. Tipo de Residuo Contaminante</legend>
-              <div class="waste-grid" role="radiogroup" aria-label="Opciones de tipo de residuo">
+              <div class="row g-2" role="radiogroup" aria-label="Opciones de tipo de residuo">
                 @for (option of wasteOptions; track option.value) {
-                  <label
-                    class="waste-card-option"
-                    [class.waste-selected]="tipoResiduo === option.value"
-                  >
-                    <input
-                      type="radio"
-                      name="waste_type"
-                      [value]="option.value"
-                      [(ngModel)]="tipoResiduo"
-                    />
-                    <span class="waste-icon" aria-hidden="true">{{ option.icon }}</span>
-                    <span class="waste-text">{{ option.label }}</span>
-                  </label>
+                  <div class="col-12 col-sm-6">
+                    <label
+                      class="waste-card-option w-100 h-100"
+                      [class.waste-selected]="tipoResiduo === option.value"
+                    >
+                      <input
+                        type="radio"
+                        name="waste_type"
+                        [value]="option.value"
+                        [(ngModel)]="tipoResiduo"
+                      />
+                      <span class="waste-icon" aria-hidden="true">{{ option.icon }}</span>
+                      <span class="waste-text">{{ option.label }}</span>
+                    </label>
+                  </div>
                 }
               </div>
             </fieldset>
@@ -154,7 +186,7 @@ interface WasteOption {
 
           <!-- 3. Input para Evidencia Fotográfica -->
           <div class="form-group mb-4">
-            <label class="form-label" for="input-photo">3. Evidencia Fotográfica (Foto del Foco)</label>
+            <label class="form-label" for="input-photo">3. Evidencia Fotográfica (Opcional)</label>
 
             @if (!fotoEvidenciaBase64) {
               <div
@@ -179,7 +211,7 @@ interface WasteOption {
                 />
                 <div class="upload-icon" aria-hidden="true">📸</div>
                 <p class="upload-title">Toca para tomar foto o seleccionar imagen</p>
-                <p class="upload-subtitle">Formatos aceptados: JPG, PNG, WebP (Máx. 10MB)</p>
+                <p class="upload-subtitle">Formatos aceptados: JPG, PNG, WebP (Máx. 4MB)</p>
               </div>
             } @else {
               <div id="photo-preview" class="photo-preview-wrapper d-block" aria-live="polite">
@@ -200,24 +232,36 @@ interface WasteOption {
                 </button>
               </div>
             }
+            @if (errors.foto) {
+              <div class="invalid-feedback d-block mt-1">{{ errors.foto }}</div>
+            }
           </div>
 
           <!-- 4. Campo de Texto para Detalles Adicionales -->
           <div class="form-group mb-4">
-            <label class="form-label" for="input-details">4. Detalles Adicionales del Incidente</label>
+            <label class="form-label" for="input-details">4. Detalles Adicionales del Incidente *</label>
             <textarea
               id="input-details"
               name="detalles"
               class="form-control textarea-input"
+              [class.is-invalid]="!!errors.detalles"
               rows="3"
               maxlength="1500"
               placeholder="Describe la cantidad aproximada, riesgo de quema, si obstruye canales de agua o pasos peatonales..."
               required
               aria-describedby="char-count"
               [(ngModel)]="detalles"
+              (ngModelChange)="errors.detalles = undefined"
             ></textarea>
-            <div class="char-counter">
-              <span id="char-count" aria-live="polite">{{ detalles.length }} / 1500</span>
+            <div class="d-flex justify-content-between align-items-center mt-1">
+              @if (errors.detalles) {
+                <div class="invalid-feedback d-block m-0">{{ errors.detalles }}</div>
+              } @else {
+                <span></span>
+              }
+              <span id="char-count" class="small text-muted fw-semibold" aria-live="polite">
+                {{ detalles.length }} / 1500
+              </span>
             </div>
           </div>
 
@@ -281,8 +325,7 @@ interface WasteOption {
               Gracias por tu compromiso cívico con Huancayo.
             </p>
             <p class="mb-3" style="font-size: 0.9rem; color: var(--eco-slate-700);">
-              Tu alerta ha sido derivada inmediatamente a la brigada de fiscalización ambiental.
-              Puedes realizar seguimiento con el código:
+              Tu alerta ha sido almacenada en SQL Server y derivada a fiscalización. Realiza seguimiento con el código:
             </p>
             <div
               class="p-3 rounded-4 mb-3 text-center"
@@ -314,7 +357,10 @@ interface WasteOption {
               </button>
             </div>
           </div>
-          <div class="modal-footer justify-content-center">
+          <div class="modal-footer justify-content-center gap-2">
+            <button type="button" class="btn btn-outline-success" (click)="irASeguimiento()">
+              🔎 Ver Seguimiento
+            </button>
             <button type="button" class="btn btn-primary" (click)="closeSuccessModal()">
               Entendido
             </button>
@@ -324,11 +370,8 @@ interface WasteOption {
     </div>
   `,
 })
-export class CiudadanoComponent {
-  @Input() isActive = true;
-  @Output() reportCreated = new EventEmitter<Incidente>();
-
-  readonly distritos: string[] = [
+export class CiudadanoComponent implements OnInit {
+  distritos: string[] = [
     'Huancayo Centro',
     'El Tambo',
     'Chilca',
@@ -354,6 +397,7 @@ export class CiudadanoComponent {
   longitud = -75.2049;
   distrito = 'Huancayo Centro';
   direccion = 'Av. Ferrocarril c/ Jr. Puno';
+  dniReportante = '';
   tipoResiduo = 'Plásticos y Microplásticos';
   detalles =
     'Acumulación de botellas y bolsas plásticas obstruyendo la cuneta pluvial en la intersección.';
@@ -365,15 +409,31 @@ export class CiudadanoComponent {
   showSuccessModal = false;
   trackingCode = 'ECO-HYO-1001';
   copiedCode = false;
+  formAlertMessage: string | null = null;
+  errors: { direccion?: string; dniReportante?: string; detalles?: string; foto?: string } = {};
 
   private readonly isBrowser: boolean;
 
   constructor(
     private readonly api: EcolifeApiService,
+    private readonly router: Router,
     private readonly cdr: ChangeDetectorRef,
     @Inject(PLATFORM_ID) platformId: object,
   ) {
     this.isBrowser = isPlatformBrowser(platformId);
+  }
+
+  async ngOnInit(): Promise<void> {
+    if (!this.isBrowser) return;
+    try {
+      const cat = await this.api.obtenerCatalogos();
+      if (cat.distritos.length > 0) {
+        this.distritos = cat.distritos.map((d) => d.nombre);
+        this.cdr.markForCheck();
+      }
+    } catch {
+      // Mantiene lista local predeterminada si el API no responde aún
+    }
   }
 
   capturarGps(): void {
@@ -393,8 +453,7 @@ export class CiudadanoComponent {
         this.gpsButtonState = 'success';
         this.cdr.markForCheck();
       },
-      (err) => {
-        console.warn('Acceso GPS no concedido o fuera de rango:', err.message);
+      () => {
         this.aplicarCoordenadas(-12.0653, -75.2049);
         this.gpsButtonState = 'fallback';
         this.cdr.markForCheck();
@@ -437,8 +496,13 @@ export class CiudadanoComponent {
   private procesarArchivoImagen(file: File): void {
     if (!this.isBrowser) return;
 
+    this.errors.foto = undefined;
     if (!file.type.startsWith('image/')) {
-      alert('Por favor, selecciona un archivo de imagen válido (JPG, PNG, WebP).');
+      this.errors.foto = 'Selecciona un archivo de imagen válido (JPG, PNG, WebP).';
+      return;
+    }
+    if (file.size > 4 * 1024 * 1024) {
+      this.errors.foto = 'La imagen no debe superar los 4 MB.';
       return;
     }
 
@@ -455,57 +519,65 @@ export class CiudadanoComponent {
 
   removePhoto(): void {
     this.fotoEvidenciaBase64 = null;
+    this.errors.foto = undefined;
+  }
+
+  private validarFormulario(): boolean {
+    this.errors = {};
+    this.formAlertMessage = null;
+
+    const dir = this.direccion.trim();
+    if (!dir || dir.length < 3) {
+      this.errors.direccion = 'Ingresa una dirección o referencia (mínimo 3 caracteres).';
+    }
+
+    const dni = this.dniReportante.trim();
+    if (dni && !/^\d{8}$/.test(dni)) {
+      this.errors.dniReportante = 'Si ingresas DNI, debe tener exactamente 8 dígitos numéricos.';
+    }
+
+    const det = this.detalles.trim();
+    if (!det || det.length < 5) {
+      this.errors.detalles = 'Describe el foco contaminante con al menos 5 caracteres.';
+    }
+
+    return Object.keys(this.errors).length === 0;
   }
 
   async onSubmitReport(): Promise<void> {
-    if (!this.tipoResiduo) {
-      if (this.isBrowser) alert('Por favor selecciona el tipo de residuo contaminante.');
-      return;
-    }
-
-    const direccionLimpia = this.direccion.trim() || 'Av. Ferrocarril / Río Shullcas';
-    const distritoLimpio = this.distrito || 'Huancayo Centro';
-    const detallesLimpios = this.detalles.trim();
-
-    if (!detallesLimpios || detallesLimpios.length < 5) {
-      if (this.isBrowser) {
-        alert('Por favor ingresa más detalles sobre el foco contaminante (mínimo 5 caracteres).');
-      }
+    if (!this.validarFormulario()) {
       return;
     }
 
     this.isSubmitting = true;
 
+    const dniClean = this.dniReportante.trim();
     const payload: IncidenteCreatePayload = {
       latitud: this.latitud,
       longitud: this.longitud,
-      direccionReferencia: direccionLimpia,
-      distrito: distritoLimpio,
+      direccionReferencia: this.direccion.trim(),
+      distrito: this.distrito || 'Huancayo Centro',
       tipoResiduo: this.tipoResiduo,
-      detalles: detallesLimpios,
+      detalles: this.detalles.trim(),
       evidenciaUrl:
         this.fotoEvidenciaBase64 ||
         'https://images.unsplash.com/photo-1530587191325-3db32d826c18?auto=format&fit=crop&w=600&q=80',
+      dniReportante: dniClean || null,
     };
 
     try {
       const reporteCreado = await this.api.registrarIncidente(payload);
-      this.trackingCode = reporteCreado.codigoAlerta || 'ECO-HYO-1099';
+      this.trackingCode = reporteCreado.codigoAlerta;
       this.showSuccessModal = true;
 
-      // Reiniciar formulario preservando valores por defecto funcionales
       this.fotoEvidenciaBase64 = null;
       this.detalles = '';
       this.direccion = '';
-      this.distrito = 'Huancayo Centro';
+      this.dniReportante = '';
+      this.distrito = this.distritos[0] || 'Huancayo Centro';
       this.tipoResiduo = 'Plásticos y Microplásticos';
-
-      this.reportCreated.emit(reporteCreado);
     } catch (err) {
-      const msg = err instanceof Error ? err.message : String(err);
-      if (this.isBrowser) {
-        alert(`Ocurrió un inconveniente al enviar tu reporte: ${msg}`);
-      }
+      this.formAlertMessage = err instanceof Error ? err.message : String(err);
     } finally {
       this.isSubmitting = false;
       this.cdr.markForCheck();
@@ -517,13 +589,6 @@ export class CiudadanoComponent {
     try {
       if (navigator.clipboard && navigator.clipboard.writeText) {
         await navigator.clipboard.writeText(this.trackingCode);
-      } else {
-        const tempInput = document.createElement('input');
-        tempInput.value = this.trackingCode;
-        document.body.appendChild(tempInput);
-        tempInput.select();
-        document.execCommand('copy');
-        document.body.removeChild(tempInput);
       }
       this.copiedCode = true;
       this.cdr.markForCheck();
@@ -538,5 +603,11 @@ export class CiudadanoComponent {
 
   closeSuccessModal(): void {
     this.showSuccessModal = false;
+  }
+
+  irASeguimiento(): void {
+    const codigo = this.trackingCode;
+    this.showSuccessModal = false;
+    void this.router.navigate(['/seguimiento'], { queryParams: { codigo } });
   }
 }

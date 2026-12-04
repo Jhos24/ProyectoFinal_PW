@@ -4,7 +4,7 @@ from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 
 from backend.core.security import decode_access_token
 from backend.schemas.auth import Token, UserLogin, UserRegister, UserResponse
-from backend.services.auth import AuthService, auth_service
+from backend.services.auth import auth_service
 
 router = APIRouter(prefix="/auth", tags=["auth"])
 security_scheme = HTTPBearer(auto_error=False)
@@ -25,6 +25,12 @@ def get_current_user_email(
             detail="Token inválido o expirado.",
         )
     return str(payload["sub"])
+
+
+def get_current_user(
+    current_email: Annotated[str, Depends(get_current_user_email)],
+) -> UserResponse:
+    return auth_service.obtener_perfil(current_email)
 
 
 @router.post(
@@ -51,5 +57,5 @@ def login(datos: UserLogin) -> Token:
     response_model=UserResponse,
     summary="Obtener información del usuario autenticado",
 )
-def get_me(current_email: Annotated[str, Depends(get_current_user_email)]) -> UserResponse:
-    return auth_service.obtener_perfil(current_email)
+def get_me(current_user: Annotated[UserResponse, Depends(get_current_user)]) -> UserResponse:
+    return current_user

@@ -1,23 +1,24 @@
 import { CommonModule } from '@angular/common';
 import { Component, EventEmitter, Input, Output } from '@angular/core';
-import { AppView, CurrentUser } from '../../models/auth.model';
+import { RouterLink, RouterLinkActive } from '@angular/router';
+import { CurrentUser } from '../../models/auth.model';
 
 /**
- * Componente modular de cabecera cívica (ECOLIFE) con navegación Bootstrap nav-pills.
+ * Cabecera cívica ECOLIFE con Bootstrap 5 Navbar responsive (toggler móvil) y RouterLinks.
  */
 @Component({
   selector: 'app-header',
   standalone: true,
-  imports: [CommonModule],
+  imports: [CommonModule, RouterLink, RouterLinkActive],
   template: `
-    <header class="civic-header navbar navbar-expand-lg py-0" role="banner">
-      <div class="header-container container-xl d-flex align-items-center justify-content-between">
+    <header class="civic-header navbar navbar-expand-lg py-2" role="banner">
+      <div class="header-container container-xl">
         <!-- Marca y Logotipo -->
         <a
-          href="#"
+          routerLink="/ciudadano"
           class="brand-wrapper navbar-brand m-0 p-0"
           aria-label="ECOLIFE Huancayo - Inicio"
-          (click)="onBrandClick($event)"
+          (click)="mobileMenuOpen = false"
         >
           <div class="brand-logo-icon" aria-hidden="true">
             <svg
@@ -40,104 +41,119 @@ import { AppView, CurrentUser } from '../../models/auth.model';
           </div>
         </a>
 
-        <!-- Badge de Estado Ambiental Activo (Bootstrap badge + estilo ECOLIFE) -->
-        <div class="env-status-badge badge rounded-pill" role="status" aria-live="polite">
+        <!-- Badge de Estado Ambiental Activo (visible en pantallas medianas/grandes) -->
+        <div class="env-status-badge badge rounded-pill d-none d-xl-inline-flex" role="status" aria-live="polite">
           <span class="pulsing-dot" aria-hidden="true"></span>
-          <span class="badge-long-text">Monitoreo Ambiental Activo • Valle del Mantaro</span>
-          <span class="badge-short-text">Monitoreo Activo</span>
+          <span>Monitoreo Ambiental Activo • Valle del Mantaro</span>
         </div>
 
-        <!-- Acciones de Navegación y Switch de Vistas -->
-        <div class="header-actions d-flex align-items-center">
-          <nav class="view-toggle-nav nav nav-pills" aria-label="Selector de módulo de la plataforma">
-            <button
-              type="button"
-              id="toggle-citizen-view"
-              class="nav-pill-btn nav-link"
-              [class.active]="activeView === 'citizen'"
-              [attr.aria-pressed]="activeView === 'citizen'"
-              (click)="selectView('citizen')"
-            >
-              <span aria-hidden="true">📱</span>
-              <span class="nav-btn-text-full">Vista Ciudadano</span>
-              <span class="nav-btn-text-short">Ciudadano</span>
-            </button>
+        <!-- Botón Hamburguesa Bootstrap para móviles y tablets -->
+        <button
+          class="navbar-toggler border-success-subtle"
+          type="button"
+          aria-controls="ecolifeNavbarCollapse"
+          [attr.aria-expanded]="mobileMenuOpen"
+          aria-label="Mostrar u ocultar menú de navegación"
+          (click)="mobileMenuOpen = !mobileMenuOpen"
+        >
+          <span class="navbar-toggler-icon"></span>
+        </button>
 
-            <button
-              type="button"
-              id="toggle-dashboard-view"
-              class="nav-pill-btn nav-link"
-              [class.active]="activeView === 'dashboard'"
-              [attr.aria-pressed]="activeView === 'dashboard'"
-              (click)="selectView('dashboard')"
+        <!-- Menú Colapsable Bootstrap -->
+        <div
+          id="ecolifeNavbarCollapse"
+          class="collapse navbar-collapse justify-content-end mt-2 mt-lg-0"
+          [class.show]="mobileMenuOpen"
+        >
+          <div class="header-actions d-flex flex-column flex-lg-row align-items-stretch align-items-lg-center gap-2 ms-lg-auto">
+            <nav
+              class="view-toggle-nav nav nav-pills flex-wrap justify-content-center"
+              aria-label="Selector de módulo de la plataforma"
             >
-              <span aria-hidden="true">🖥️</span>
-              <span class="nav-btn-text-full">Panel Fiscalización</span>
-              <span class="nav-btn-text-short">Fiscalía</span>
-            </button>
-
-            <button
-              type="button"
-              id="toggle-personas-view"
-              class="nav-pill-btn nav-link"
-              [class.active]="activeView === 'personas'"
-              [attr.aria-pressed]="activeView === 'personas'"
-              (click)="selectView('personas')"
-            >
-              <span aria-hidden="true">👥</span>
-              <span class="nav-btn-text-full">Directorio Personas</span>
-              <span class="nav-btn-text-short">Personas</span>
-            </button>
-          </nav>
-
-          <button
-            type="button"
-            class="btn btn-auth"
-            [class.btn-auth-logged]="!!(currentUser.token && currentUser.email)"
-            id="btn-login-header"
-            aria-label="Acceso institucional o inicio de sesión"
-            (click)="authClick.emit()"
-          >
-            @if (currentUser.token && currentUser.email) {
-              <span>👤 {{ currentUser.email.split('@')[0] }}</span>
-              <span style="font-size: 11px; opacity: 0.85; margin-left: 4px;">(Salir)</span>
-            } @else {
-              <svg
-                width="18"
-                height="18"
-                viewBox="0 0 24 24"
-                fill="none"
-                stroke="currentColor"
-                stroke-width="2"
-                stroke-linecap="round"
-                stroke-linejoin="round"
-                aria-hidden="true"
+              <a
+                id="toggle-citizen-view"
+                routerLink="/ciudadano"
+                routerLinkActive="active"
+                class="nav-pill-btn nav-link"
+                (click)="mobileMenuOpen = false"
               >
-                <path d="M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2" />
-                <circle cx="12" cy="7" r="4" />
-              </svg>
-              <span class="auth-btn-text-full">Acceso Fiscalizador</span>
-              <span class="auth-btn-text-short">Acceso</span>
-            }
-          </button>
+                <span aria-hidden="true">📱</span>
+                <span>Reportar</span>
+              </a>
+
+              <a
+                id="toggle-seguimiento-view"
+                routerLink="/seguimiento"
+                routerLinkActive="active"
+                class="nav-pill-btn nav-link"
+                (click)="mobileMenuOpen = false"
+              >
+                <span aria-hidden="true">🔎</span>
+                <span>Seguimiento</span>
+              </a>
+
+              <a
+                id="toggle-dashboard-view"
+                routerLink="/fiscalizacion"
+                routerLinkActive="active"
+                class="nav-pill-btn nav-link"
+                (click)="mobileMenuOpen = false"
+              >
+                <span aria-hidden="true">🖥️</span>
+                <span>Fiscalización</span>
+              </a>
+
+              <a
+                id="toggle-personas-view"
+                routerLink="/personas"
+                routerLinkActive="active"
+                class="nav-pill-btn nav-link"
+                (click)="mobileMenuOpen = false"
+              >
+                <span aria-hidden="true">👥</span>
+                <span>Personas</span>
+              </a>
+            </nav>
+
+            <button
+              type="button"
+              class="btn btn-auth"
+              [class.btn-auth-logged]="!!(currentUser.token && currentUser.email)"
+              id="btn-login-header"
+              aria-label="Acceso institucional o inicio de sesión"
+              (click)="authClick.emit(); mobileMenuOpen = false"
+            >
+              @if (currentUser.token && currentUser.email) {
+                <span>👤 {{ currentUser.email.split('@')[0] }}</span>
+                <span class="badge bg-light text-success ms-1">{{ currentUser.rol || 'Fiscalizador' }}</span>
+                <span class="small opacity-75 ms-1">(Salir)</span>
+              } @else {
+                <svg
+                  width="18"
+                  height="18"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  stroke-width="2"
+                  stroke-linecap="round"
+                  stroke-linejoin="round"
+                  aria-hidden="true"
+                >
+                  <path d="M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2" />
+                  <circle cx="12" cy="7" r="4" />
+                </svg>
+                <span>Acceso Fiscalizador</span>
+              }
+            </button>
+          </div>
         </div>
       </div>
     </header>
   `,
 })
 export class HeaderComponent {
-  @Input() activeView: AppView = 'citizen';
-  @Input() currentUser: CurrentUser = { token: null, email: null };
-
-  @Output() viewChange = new EventEmitter<AppView>();
+  @Input() currentUser: CurrentUser = { token: null, email: null, rol: null };
   @Output() authClick = new EventEmitter<void>();
 
-  selectView(view: AppView): void {
-    this.viewChange.emit(view);
-  }
-
-  onBrandClick(event: Event): void {
-    event.preventDefault();
-    this.viewChange.emit('citizen');
-  }
+  mobileMenuOpen = false;
 }

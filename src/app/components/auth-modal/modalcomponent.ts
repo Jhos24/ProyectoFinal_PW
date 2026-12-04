@@ -4,8 +4,7 @@ import { FormsModule } from '@angular/forms';
 import { EcolifeApiService } from '../../services/ecolife-api.service';
 
 /**
- * Componente modal de autenticación Argon2 / JWT para fiscalizadores.
- * Utiliza estructura y clases de Bootstrap 5 (modal, nav-pills, form-control, alert, btn).
+ * Modal de autenticación Argon2 / JWT para fiscalizadores con validaciones Bootstrap inline.
  */
 @Component({
   selector: 'app-auth-modal',
@@ -21,7 +20,7 @@ import { EcolifeApiService } from '../../services/ecolife-api.service';
       aria-labelledby="modal-auth-title"
       (click)="onOverlayClick($event)"
     >
-      <div class="modal-dialog modal-dialog-centered" style="max-width: 440px;">
+      <div class="modal-dialog modal-dialog-centered" style="max-width: 450px;">
         <div class="modal-content">
           <div class="modal-header">
             <h2 id="modal-auth-title" class="modal-title">Acceso Institucional</h2>
@@ -37,7 +36,6 @@ import { EcolifeApiService } from '../../services/ecolife-api.service';
           </div>
 
           <div class="modal-body">
-            <!-- Pestañas Iniciar Sesión / Registro (Bootstrap nav-pills) -->
             <div
               class="nav nav-pills nav-fill p-1 rounded-3 mb-3"
               style="background: var(--eco-slate-100);"
@@ -70,10 +68,15 @@ import { EcolifeApiService } from '../../services/ecolife-api.service';
                   id="auth-email"
                   name="email"
                   class="form-control input-text"
+                  [class.is-invalid]="!!emailError"
                   placeholder="fiscalizador@ecolife.pe"
                   required
                   [(ngModel)]="email"
+                  (ngModelChange)="emailError = null"
                 />
+                @if (emailError) {
+                  <div class="invalid-feedback">{{ emailError }}</div>
+                }
               </div>
 
               <div class="form-group mb-3">
@@ -83,23 +86,35 @@ import { EcolifeApiService } from '../../services/ecolife-api.service';
                   id="auth-password"
                   name="password"
                   class="form-control input-text"
-                  placeholder="••••••••"
+                  [class.is-invalid]="!!passwordError"
+                  placeholder="Mínimo 6 caracteres (letras y números)"
                   required
                   [(ngModel)]="password"
+                  (ngModelChange)="passwordError = null"
                 />
-                <span
-                  class="form-help d-flex align-items-center gap-1 mt-2"
-                  style="color: var(--eco-forest-800); font-weight: 600;"
-                >
-                  🛡️ Cifrado con Argon2id + Token JWT en SQL Server
-                </span>
+                @if (passwordError) {
+                  <div class="invalid-feedback">{{ passwordError }}</div>
+                }
+                <div class="d-flex justify-content-between align-items-center mt-2 flex-wrap gap-1">
+                  <span class="form-help m-0" style="color: var(--eco-forest-800); font-weight: 600;">
+                    🛡️ Argon2id + JWT en SQL Server
+                  </span>
+                  @if (authMode === 'login') {
+                    <button
+                      type="button"
+                      class="btn btn-sm btn-outline-success py-0 px-2"
+                      (click)="rellenarDemo()"
+                    >
+                      Usar cuenta demo
+                    </button>
+                  }
+                </div>
               </div>
 
               @if (errorMessage) {
                 <div
                   id="auth-error-msg"
-                  class="alert alert-danger py-2 px-3 mb-3"
-                  style="background: var(--status-critical-bg); color: var(--status-critical-text); border-color: var(--status-critical-border); font-size: 0.85rem;"
+                  class="alert alert-danger py-2 px-3 mb-3 small"
                   role="alert"
                 >
                   {{ errorMessage }}
@@ -133,10 +148,12 @@ export class AuthModalComponent {
   @Output() authenticated = new EventEmitter<string>();
 
   authMode: 'login' | 'register' = 'login';
-  email = 'fiscalizador@ecolife.pe';
-  password = 'Huancayo2026';
+  email = '';
+  password = '';
   isSubmitting = false;
   errorMessage: string | null = null;
+  emailError: string | null = null;
+  passwordError: string | null = null;
 
   constructor(
     private readonly api: EcolifeApiService,
@@ -145,6 +162,16 @@ export class AuthModalComponent {
 
   switchMode(mode: 'login' | 'register'): void {
     this.authMode = mode;
+    this.errorMessage = null;
+    this.emailError = null;
+    this.passwordError = null;
+  }
+
+  rellenarDemo(): void {
+    this.email = 'fiscalizador@ecolife.pe';
+    this.password = 'Huancayo2026';
+    this.emailError = null;
+    this.passwordError = null;
     this.errorMessage = null;
   }
 
@@ -158,13 +185,36 @@ export class AuthModalComponent {
     }
   }
 
-  async onSubmit(): Promise<void> {
+  private validarFormulario(): boolean {
     const cleanEmail = this.email.trim();
-    if (!cleanEmail || !this.password) {
-      this.errorMessage = 'Por favor ingresa correo y contraseña.';
+    const emailRegex = /^[^@\s]+@[^@\s]+\.[^@\s]{2,}$/;
+
+    this.emailError = null;
+    this.passwordError = null;
+
+    if (!cleanEmail || !emailRegex.test(cleanEmail)) {
+      this.emailError = 'Ingresa un correo electrónico válido.';
+    }
+
+    if (!this.password) {
+      this.passwordError = 'Ingresa tu contraseña.';
+    } else if (this.authMode === 'register') {
+      if (this.password.length < 6) {
+        this.passwordError = 'La contraseña debe tener al menos 6 caracteres.';
+      } else if (!/[A-Za-z]/.test(this.password) || !/\d/.test(this.password)) {
+        this.passwordError = 'Incluye al menos una letra y un número.';
+      }
+    }
+
+    return !this.emailError && !this.passwordError;
+  }
+
+  async onSubmit(): Promise<void> {
+    if (!this.validarFormulario()) {
       return;
     }
 
+    const cleanEmail = this.email.trim().toLowerCase();
     this.isSubmitting = true;
     this.errorMessage = null;
     this.cdr.markForCheck();

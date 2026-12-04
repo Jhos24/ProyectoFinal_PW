@@ -20,7 +20,7 @@ describe('EcolifeApiService', () => {
     httpMock.verify();
   });
 
-  it('should persist token and email on login', async () => {
+  it('should persist token, email and rol on login', async () => {
     const loginPromise = service.login('fiscalizador@ecolife.pe', 'Huancayo2026');
 
     const req = httpMock.expectOne((r) => r.url.endsWith('/auth/login'));
@@ -29,6 +29,7 @@ describe('EcolifeApiService', () => {
       access_token: 'jwt-demo-token',
       token_type: 'bearer',
       email: 'fiscalizador@ecolife.pe',
+      rol: 'Fiscalizador',
     });
 
     const res = await loginPromise;
@@ -36,10 +37,41 @@ describe('EcolifeApiService', () => {
     expect(service.getCurrentUser()).toEqual({
       token: 'jwt-demo-token',
       email: 'fiscalizador@ecolife.pe',
+      rol: 'Fiscalizador',
     });
 
     service.logout();
-    expect(service.getCurrentUser()).toEqual({ token: null, email: null });
+    expect(service.getCurrentUser()).toEqual({ token: null, email: null, rol: null });
+  });
+
+  it('should attach Bearer token when updating incident status', async () => {
+    localStorage.setItem('ecolife_token', 'jwt-demo-token');
+    localStorage.setItem('ecolife_user_email', 'fiscalizador@ecolife.pe');
+
+    const patchPromise = service.actualizarEstado(1, {
+      estado: 'En proceso',
+      observacionesFiscalizacion: 'Brigada enviada al sector.',
+    });
+
+    const req = httpMock.expectOne((r) => r.url.endsWith('/incidentes/1/estado'));
+    expect(req.request.method).toBe('PATCH');
+    expect(req.request.headers.get('Authorization')).toBe('Bearer jwt-demo-token');
+    req.flush({
+      id: 1,
+      codigoAlerta: 'ECO-HYO-1001',
+      latitud: -12.0678,
+      longitud: -75.2091,
+      direccionReferencia: 'Av. Ferrocarril',
+      distrito: 'Huancayo Centro',
+      tipoResiduo: 'Plásticos y Microplásticos',
+      gravedad: 'Media',
+      detalles: 'Detalle prueba',
+      estado: 'En proceso',
+      fechaRegistro: '2026-12-03T10:00:00',
+    });
+
+    const updated = await patchPromise;
+    expect(updated.estado).toBe('En proceso');
   });
 
   it('should list personas from /personas endpoint', async () => {

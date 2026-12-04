@@ -1,6 +1,6 @@
 from datetime import datetime
 from enum import Enum
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, field_validator
 from pydantic.alias_generators import to_camel
 
 
@@ -25,6 +25,16 @@ class GravedadIncidente(str, Enum):
     MEDIA = "Media"
     ALTA = "Alta"
     CRITICA = "Crítica"
+
+
+DISTRITOS_VALIDOS = {
+    "Huancayo Centro",
+    "El Tambo",
+    "Chilca",
+    "Pilcomayo",
+    "San Agustín de Cajas",
+    "Huancán",
+}
 
 
 class IncidenteBase(BaseModel):
@@ -56,11 +66,11 @@ class IncidenteBase(BaseModel):
         examples=["Av. Ferrocarril c/ Jr. Puno, Huancayo Centro"],
     )
     distrito: str = Field(
-        default="Huancayo",
+        default="Huancayo Centro",
         min_length=2,
         max_length=100,
-        description="Distrito del foco (El Tambo, Chilca, Huancayo, Pilcomayo, etc.).",
-        examples=["Huancayo"],
+        description="Distrito del foco (El Tambo, Chilca, Huancayo Centro, Pilcomayo, etc.).",
+        examples=["Huancayo Centro"],
     )
     tipo_residuo: TipoResiduo = Field(
         ...,
@@ -76,17 +86,67 @@ class IncidenteBase(BaseModel):
     )
     evidencia_url: str | None = Field(
         default=None,
-        description="URL, path o Data URI (base64) de la fotografía de evidencia.",
+        description="URL o Data URI (base64) de la fotografía de evidencia.",
     )
+    dni_reportante: str | None = Field(
+        default=None,
+        pattern=r"^\d{8}$",
+        description="DNI opcional del ciudadano reportante registrado en el padrón.",
+        examples=["71234567"],
+    )
+
+    @field_validator("distrito")
+    @classmethod
+    def normalizar_distrito(cls, value: str) -> str:
+        clean = " ".join(value.split())
+        if clean.lower() == "huancayo":
+            clean = "Huancayo Centro"
+        if clean not in DISTRITOS_VALIDOS:
+            valid_list = ", ".join(sorted(DISTRITOS_VALIDOS))
+            raise ValueError(f"Distrito no reconocido. Opciones válidas: {valid_list}.")
+        return clean
+
+    @field_validator("direccion_referencia")
+    @classmethod
+    def validar_direccion(cls, value: str) -> str:
+        clean = " ".join(value.split())
+        if len(clean) < 3:
+            raise ValueError("La dirección o referencia debe tener al menos 3 caracteres.")
+        return clean
+
+    @field_validator("detalles")
+    @classmethod
+    def validar_detalles(cls, value: str) -> str:
+        clean = value.strip()
+        if len(clean) < 5 or not any(ch.isalnum() for ch in clean):
+            raise ValueError("Describe el incidente con al menos 5 caracteres alfanuméricos.")
+        return clean
+
+    @field_validator("evidencia_url")
+    @classmethod
+    def validar_evidencia_url(cls, value: str | None) -> str | None:
+        if value is None or value == "":
+            return None
+        if not (
+            value.startswith("https://")
+            or value.startswith("http://")
+            or value.startswith("data:image/")
+        ):
+            raise ValueError(
+                "La evidencia debe ser una URL http(s) válida o una imagen en base64 (data:image/...)."
+            )
+        if len(value) > 5_000_000:
+            raise ValueError("La imagen de evidencia excede el tamaño permitido.")
+        return value
 
 
 class IncidenteCreate(IncidenteBase):
     """Datos enviados por el ciudadano en el formulario Alerta Verde."""
-    pass
 
 
 class IncidenteUpdate(BaseModel):
     """Datos actualizables desde el Panel de Fiscalización."""
+
     model_config = ConfigDict(
         str_strip_whitespace=True,
         populate_by_name=True,
@@ -104,8 +164,26 @@ class IncidenteUpdate(BaseModel):
     )
 
 
+class SeguimientoOut(BaseModel):
+    """Registro de auditoría de cambio de estado en SeguimientoIncidente."""
+
+    model_config = ConfigDict(
+        str_strip_whitespace=True,
+        populate_by_name=True,
+        alias_generator=to_camel,
+    )
+
+    id_seguimiento: int
+    estado_anterior: str | None = None
+    estado_nuevo: str
+    usuario_email: str | None = None
+    observaciones: str | None = None
+    fecha_cambio: datetime
+
+
 class IncidenteOut(IncidenteBase):
     """Respuesta con la información completa del incidente."""
+
     id: int = Field(..., description="Identificador único en base de datos.")
     codigo_alerta: str = Field(..., description="Código cívico legible de seguimiento (ej. ECO-HYO-1001).")
     gravedad: GravedadIncidente = Field(
@@ -115,6 +193,10 @@ class IncidenteOut(IncidenteBase):
     estado: EstadoIncidente = Field(
         default=EstadoIncidente.PENDIENTE,
         description="Estado actual del reporte ambiental.",
+    )
+    fiscalizador_email: str | None = Field(
+        default=None,
+        description="Correo del fiscalizador que atendió el incidente.",
     )
     fecha_registro: datetime = Field(..., description="Fecha y hora de creación del reporte.")
     fecha_atencion: datetime | None = Field(
@@ -131,8 +213,47 @@ class IncidenteOut(IncidenteBase):
     )
 
 
+class IncidenteSeguimientoDetalle(BaseModel):
+    """Respuesta consolidada para seguimiento ciudadano por código."""
+
+    model_config = ConfigDict(
+        str_strip_whitespace=True,
+        populate_by_name=True,
+        alias_generator=to_camel,
+    )
+
+    incidente: IncidenteOut
+    historial: list[SeguimientoOut] = Field(default_factory=list)
+
+
+class CatalogoItem(BaseModel):
+    model_config = ConfigDict(
+        str_strip_whitespace=True,
+        populate_by_name=True,
+        alias_generator=to_camel,
+    )
+
+    id: int
+    nombre: str
+    extra: str | None = None
+
+
+class CatalogosOut(BaseModel):
+    model_config = ConfigDict(
+        str_strip_whitespace=True,
+        populate_by_name=True,
+        alias_generator=to_camel,
+    )
+
+    distritos: list[CatalogoItem]
+    tipos_residuo: list[CatalogoItem]
+    estados: list[CatalogoItem]
+    gravedades: list[CatalogoItem]
+
+
 class DashboardMetricas(BaseModel):
     """Métricas KPI para el Centro de Monitoreo de Fiscalización."""
+
     model_config = ConfigDict(
         str_strip_whitespace=True,
         populate_by_name=True,

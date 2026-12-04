@@ -22,11 +22,21 @@ export interface IncidenteCreatePayload {
   tipoResiduo: string;
   detalles: string;
   evidenciaUrl: string | null;
+  dniReportante?: string | null;
 }
 
 export interface IncidenteUpdatePayload {
   estado: EstadoIncidente;
   observacionesFiscalizacion: string;
+}
+
+export interface SeguimientoItem {
+  idSeguimiento: number;
+  estadoAnterior?: string | null;
+  estadoNuevo: string;
+  usuarioEmail?: string | null;
+  observaciones?: string | null;
+  fechaCambio: string;
 }
 
 export interface Incidente {
@@ -40,11 +50,31 @@ export interface Incidente {
   gravedad: GravedadIncidente | string;
   detalles: string;
   evidenciaUrl?: string | null;
+  dniReportante?: string | null;
+  fiscalizadorEmail?: string | null;
   estado: EstadoIncidente | string;
   fechaRegistro: string;
   fechaAtencion?: string | null;
   observacionesFiscalizacion?: string | null;
   tiempoRespuestaHoras?: number | null;
+}
+
+export interface IncidenteSeguimientoDetalle {
+  incidente: Incidente;
+  historial: SeguimientoItem[];
+}
+
+export interface CatalogoItem {
+  id: number;
+  nombre: string;
+  extra?: string | null;
+}
+
+export interface CatalogosResponse {
+  distritos: CatalogoItem[];
+  tiposResiduo: CatalogoItem[];
+  estados: CatalogoItem[];
+  gravedades: CatalogoItem[];
 }
 
 export interface IncidenteFiltros {

@@ -1,14 +1,17 @@
 import { isPlatformBrowser } from '@angular/common';
 import { HttpClient, HttpErrorResponse, HttpHeaders, HttpParams } from '@angular/common/http';
-import { Inject, Injectable, PLATFORM_ID } from '@angular/core';
+import { Inject, Injectable, PLATFORM_ID, signal } from '@angular/core';
 import { firstValueFrom } from 'rxjs';
 import { AuthTokenResponse, CurrentUser } from '../models/auth.model';
 import {
+  CatalogosResponse,
   DashboardMetricas,
   Incidente,
   IncidenteCreatePayload,
   IncidenteFiltros,
+  IncidenteSeguimientoDetalle,
   IncidenteUpdatePayload,
+  SeguimientoItem,
 } from '../models/incidente.model';
 import {
   Persona,
@@ -18,8 +21,8 @@ import {
 
 /**
  * ECOLIFE - Servicio API Angular
- * Consume los endpoints de FastAPI (/auth, /incidentes, /personas) manteniendo
- * el manejo de errores, almacenamiento de sesión y fallbacks locales originales.
+ * Consume los endpoints REST de FastAPI (/auth, /incidentes, /personas)
+ * con manejo de errores, token JWT y estado reactivo de sesión.
  */
 @Injectable({
   providedIn: 'root',
@@ -29,6 +32,9 @@ export class EcolifeApiService {
   private readonly apiBaseUrl: string;
   private readonly authBaseUrl: string;
   private readonly personasBaseUrl: string;
+
+  readonly currentUser = signal<CurrentUser>({ token: null, email: null, rol: null });
+  readonly authModalRequested = signal<boolean>(false);
 
   private readonly jsonHeaders = new HttpHeaders({
     'Content-Type': 'application/json',
@@ -49,13 +55,37 @@ export class EcolifeApiService {
     this.apiBaseUrl = `http://${backendHost}:8000/incidentes`;
     this.authBaseUrl = `http://${backendHost}:8000/auth`;
     this.personasBaseUrl = `http://${backendHost}:8000/personas`;
+    this.syncSessionFromStorage();
   }
 
-  /**
-   * Función auxiliar para extraer mensajes de error detallados desde FastAPI
-   */
+  private syncSessionFromStorage(): void {
+    if (!this.isBrowser) {
+      this.currentUser.set({ token: null, email: null, rol: null });
+      return;
+    }
+    this.currentUser.set({
+      token: localStorage.getItem('ecolife_token'),
+      email: localStorage.getItem('ecolife_user_email'),
+      rol: localStorage.getItem('ecolife_user_rol'),
+    });
+  }
+
+  private buildJsonHeaders(includeAuth = false): HttpHeaders {
+    let headers = this.jsonHeaders;
+    if (includeAuth) {
+      const token = this.getCurrentUser().token;
+      if (token) {
+        headers = headers.set('Authorization', `Bearer ${token}`);
+      }
+    }
+    return headers;
+  }
+
   private extraerDetalleError(error: unknown, defaultMsg: string): string {
     if (error instanceof HttpErrorResponse) {
+      if (error.status === 0) {
+        return 'No se pudo conectar con el servidor backend (http://127.0.0.1:8000). Verifica que FastAPI esté activo.';
+      }
       const errorData = error.error as { detail?: unknown } | null;
       if (errorData && errorData.detail) {
         if (Array.isArray(errorData.detail)) {
@@ -77,11 +107,22 @@ export class EcolifeApiService {
     if (!this.isBrowser) return;
     localStorage.setItem('ecolife_token', data.access_token);
     localStorage.setItem('ecolife_user_email', data.email);
+    localStorage.setItem('ecolife_user_rol', data.rol || 'Fiscalizador');
+    this.syncSessionFromStorage();
   }
 
-  /**
-   * Inicia sesión con correo y contraseña protegida con Argon2
-   */
+  requestLoginModal(): void {
+    this.authModalRequested.set(true);
+  }
+
+  clearLoginModalRequest(): void {
+    this.authModalRequested.set(false);
+  }
+
+  isAuthenticated(): boolean {
+    return !!this.currentUser().token || !!this.getCurrentUser().token;
+  }
+
   async login(email: string, password: string): Promise<AuthTokenResponse> {
     try {
       const data = await firstValueFrom(
@@ -98,9 +139,6 @@ export class EcolifeApiService {
     }
   }
 
-  /**
-   * Registra un nuevo usuario con hash Argon2 en SQL Server
-   */
   async register(email: string, password: string): Promise<AuthTokenResponse> {
     try {
       const data = await firstValueFrom(
@@ -117,66 +155,49 @@ export class EcolifeApiService {
     }
   }
 
-  /**
-   * Cierra sesión
-   */
   logout(): void {
     if (!this.isBrowser) return;
     localStorage.removeItem('ecolife_token');
     localStorage.removeItem('ecolife_user_email');
+    localStorage.removeItem('ecolife_user_rol');
+    this.syncSessionFromStorage();
   }
 
-  /**
-   * Retorna el usuario en sesión
-   */
   getCurrentUser(): CurrentUser {
     if (!this.isBrowser) {
-      return { token: null, email: null };
+      return { token: null, email: null, rol: null };
     }
     return {
       token: localStorage.getItem('ecolife_token'),
       email: localStorage.getItem('ecolife_user_email'),
+      rol: localStorage.getItem('ecolife_user_rol'),
     };
   }
 
-  /**
-   * Envía un nuevo reporte de Alerta Verde
-   */
   async registrarIncidente(payload: IncidenteCreatePayload): Promise<Incidente> {
     try {
       return await firstValueFrom(
         this.http.post<Incidente>(this.apiBaseUrl, payload, { headers: this.jsonHeaders }),
       );
     } catch (error) {
-      const message = error instanceof Error ? error.message : String(error);
-      console.warn('Fallo en conexión directa con API FastAPI:', message);
-      // Fallback local para prototipo si el backend estuviese offline
-      return {
-        id: Math.floor(Math.random() * 900) + 100,
-        codigoAlerta: `ECO-HYO-${Math.floor(Math.random() * 8999) + 1000}`,
-        latitud: payload.latitud,
-        longitud: payload.longitud,
-        direccionReferencia: payload.direccionReferencia,
-        distrito: payload.distrito,
-        tipoResiduo: payload.tipoResiduo,
-        gravedad: payload.tipoResiduo.includes('Peligrosos') ? 'Crítica' : 'Media',
-        detalles: payload.detalles,
-        evidenciaUrl: payload.evidenciaUrl,
-        estado: 'Pendiente',
-        fechaRegistro: new Date().toISOString(),
-      };
+      throw new Error(
+        this.extraerDetalleError(error, 'No se pudo registrar el reporte ambiental.'),
+      );
     }
   }
 
-  /**
-   * Obtiene la lista de incidentes para el panel de fiscalización
-   */
   async listarIncidentes(filtros: IncidenteFiltros = {}): Promise<Incidente[]> {
     try {
       let params = new HttpParams();
-      if (filtros.estado) params = params.set('estado', filtros.estado);
-      if (filtros.tipoResiduo) params = params.set('tipo_residuo', filtros.tipoResiduo);
-      if (filtros.distrito) params = params.set('distrito', filtros.distrito);
+      if (filtros.estado && filtros.estado !== 'Todos') {
+        params = params.set('estado', filtros.estado);
+      }
+      if (filtros.tipoResiduo && filtros.tipoResiduo !== 'Todos') {
+        params = params.set('tipo_residuo', filtros.tipoResiduo);
+      }
+      if (filtros.distrito && filtros.distrito !== 'Todos') {
+        params = params.set('distrito', filtros.distrito);
+      }
 
       return await firstValueFrom(
         this.http.get<Incidente[]>(this.apiBaseUrl, {
@@ -185,15 +206,55 @@ export class EcolifeApiService {
         }),
       );
     } catch (error) {
-      const message = error instanceof Error ? error.message : String(error);
-      console.warn('Fallo en listarIncidentes desde backend:', message);
-      return [];
+      throw new Error(
+        this.extraerDetalleError(error, 'No se pudieron cargar los incidentes.'),
+      );
     }
   }
 
-  /**
-   * Obtiene las métricas KPI del dashboard
-   */
+  async obtenerCatalogos(): Promise<CatalogosResponse> {
+    try {
+      return await firstValueFrom(
+        this.http.get<CatalogosResponse>(`${this.apiBaseUrl}/catalogos`, {
+          headers: this.acceptJsonHeaders,
+        }),
+      );
+    } catch (error) {
+      throw new Error(
+        this.extraerDetalleError(error, 'No se pudieron obtener los catálogos del sistema.'),
+      );
+    }
+  }
+
+  async consultarPorCodigo(codigo: string): Promise<IncidenteSeguimientoDetalle> {
+    try {
+      return await firstValueFrom(
+        this.http.get<IncidenteSeguimientoDetalle>(
+          `${this.apiBaseUrl}/codigo/${encodeURIComponent(codigo.trim().toUpperCase())}`,
+          { headers: this.acceptJsonHeaders },
+        ),
+      );
+    } catch (error) {
+      throw new Error(
+        this.extraerDetalleError(error, `No se encontró ningún reporte con código ${codigo}`),
+      );
+    }
+  }
+
+  async obtenerHistorial(idIncidente: number): Promise<SeguimientoItem[]> {
+    try {
+      return await firstValueFrom(
+        this.http.get<SeguimientoItem[]>(`${this.apiBaseUrl}/${idIncidente}/historial`, {
+          headers: this.acceptJsonHeaders,
+        }),
+      );
+    } catch (error) {
+      throw new Error(
+        this.extraerDetalleError(error, 'No se pudo cargar el historial del incidente.'),
+      );
+    }
+  }
+
   async obtenerMetricas(): Promise<DashboardMetricas> {
     try {
       return await firstValueFrom(
@@ -202,46 +263,35 @@ export class EcolifeApiService {
         }),
       );
     } catch (error) {
-      const message = error instanceof Error ? error.message : String(error);
-      console.warn('Fallo en obtenerMetricas:', message);
-      return {
-        totalAlertas: 6,
-        puntosCriticos: 2,
-        alertasAtendidas: 2,
-        tiempoPromedioRespuesta: '3.5 horas',
-        alertasPendientes: 3,
-        alertasEnProceso: 1,
-      };
+      throw new Error(
+        this.extraerDetalleError(error, 'No se pudieron cargar las métricas del monitoreo.'),
+      );
     }
   }
 
-  /**
-   * Actualiza el estado de un incidente (Fiscalización)
-   */
   async actualizarEstado(
     idIncidente: number,
     datos: IncidenteUpdatePayload,
-  ): Promise<Partial<Incidente>> {
+  ): Promise<Incidente> {
     try {
       return await firstValueFrom(
         this.http.patch<Incidente>(`${this.apiBaseUrl}/${idIncidente}/estado`, datos, {
-          headers: this.jsonHeaders,
+          headers: this.buildJsonHeaders(true),
         }),
       );
     } catch (error) {
-      const message = error instanceof Error ? error.message : String(error);
-      console.warn('Fallo en actualizarEstado:', message);
-      return {
-        id: idIncidente,
-        estado: datos.estado,
-        observacionesFiscalizacion: datos.observacionesFiscalizacion,
-      };
+      if (error instanceof HttpErrorResponse && error.status === 401) {
+        this.logout();
+      }
+      throw new Error(
+        this.extraerDetalleError(
+          error,
+          'No se pudo actualizar el estado. Verifica tu sesión de fiscalizador.',
+        ),
+      );
     }
   }
 
-  /**
-   * GET /personas - Lista todas las personas registradas en la base de datos
-   */
   async listarPersonas(): Promise<Persona[]> {
     try {
       return await firstValueFrom(
@@ -258,9 +308,6 @@ export class EcolifeApiService {
     }
   }
 
-  /**
-   * GET /personas/{dni} - Obtiene una persona específica por su DNI (8 dígitos)
-   */
   async obtenerPersona(dni: string): Promise<Persona> {
     try {
       return await firstValueFrom(
@@ -278,9 +325,6 @@ export class EcolifeApiService {
     }
   }
 
-  /**
-   * POST /personas - Registra una nueva persona en SQL Server
-   */
   async crearPersona(payload: PersonaCreatePayload): Promise<Persona> {
     try {
       return await firstValueFrom(
@@ -294,9 +338,6 @@ export class EcolifeApiService {
     }
   }
 
-  /**
-   * PUT /personas/{dni} - Actualiza los datos de una persona por su DNI
-   */
   async actualizarPersona(dni: string, payload: PersonaUpdatePayload): Promise<Persona> {
     try {
       return await firstValueFrom(
@@ -317,9 +358,6 @@ export class EcolifeApiService {
     }
   }
 
-  /**
-   * DELETE /personas/{dni} - Elimina una persona por su DNI
-   */
   async eliminarPersona(dni: string): Promise<boolean> {
     try {
       await firstValueFrom(

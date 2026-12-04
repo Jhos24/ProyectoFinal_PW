@@ -1,109 +1,91 @@
-import { CommonModule, isPlatformBrowser } from '@angular/common';
-import { Component, Inject, OnInit, PLATFORM_ID, signal } from '@angular/core';
+import { CommonModule } from '@angular/common';
+import { ChangeDetectorRef, Component, effect } from '@angular/core';
+import { RouterOutlet } from '@angular/router';
 import { HeaderComponent } from './components/header/headercomponent';
-import { CiudadanoComponent } from './components/ciudadano/ciudadanocomponent';
-import { FiscalizacionComponent } from './components/fiscalizacion/fiscalizacioncomponent';
-import { PersonasComponent } from './components/personas/personascomponent';
 import { AuthModalComponent } from './components/auth-modal/modalcomponent';
-import { AppView, CurrentUser } from './models/auth.model';
-import { Incidente } from './models/incidente.model';
 import { EcolifeApiService } from './services/ecolife-api.service';
 
 /**
- * Componente raíz de ECOLIFE Angular + Bootstrap 5.
- * Orquesta las vistas modulares (Ciudadano, Fiscalización, Personas) y la sesión institucional.
+ * Componente raíz de ECOLIFE Angular + Bootstrap 5 + Angular Router.
  */
 @Component({
   selector: 'app-root',
   standalone: true,
-  imports: [
-    CommonModule,
-    HeaderComponent,
-    CiudadanoComponent,
-    FiscalizacionComponent,
-    PersonasComponent,
-    AuthModalComponent,
-  ],
+  imports: [CommonModule, RouterOutlet, HeaderComponent, AuthModalComponent],
   template: `
     <div class="d-flex flex-column min-vh-100">
       <app-header
-        [activeView]="activeView()"
-        [currentUser]="currentUser()"
-        (viewChange)="activarVista($event)"
+        [currentUser]="api.currentUser()"
         (authClick)="onAuthButtonClick()"
       />
 
+      @if (sessionMessage) {
+        <div class="container-xl mt-3">
+          <div class="alert alert-success alert-dismissible fade show shadow-sm mb-0" role="status">
+            <span>{{ sessionMessage }}</span>
+            <button
+              type="button"
+              class="btn-close"
+              aria-label="Cerrar notificación"
+              (click)="sessionMessage = null"
+            ></button>
+          </div>
+        </div>
+      }
+
       <main class="main-wrapper container-xl flex-grow-1" id="main-content" role="main">
-        <app-ciudadano
-          [isActive]="activeView() === 'citizen'"
-          (reportCreated)="onNewReportCreated($event)"
-        />
-
-        <app-fiscalizacion
-          [isActive]="activeView() === 'dashboard'"
-          [refreshTrigger]="dashboardRefreshCounter()"
-        />
-
-        <app-personas [isActive]="activeView() === 'personas'" />
+        <router-outlet />
       </main>
 
+      <footer class="bg-white border-top py-3 mt-auto">
+        <div class="container-xl d-flex flex-column flex-sm-row justify-content-between align-items-center gap-2 small text-muted">
+          <span>🌿 <strong>ECOLIFE</strong> • Gestión Ambiental y Fiscalización en Huancayo, Perú</span>
+          <span>SQL Server 3FN • FastAPI • Angular + Bootstrap 5</span>
+        </div>
+      </footer>
+
       <app-auth-modal
-        [isOpen]="showAuthModal()"
-        (closed)="showAuthModal.set(false)"
+        [isOpen]="api.authModalRequested()"
+        (closed)="api.clearLoginModalRequest()"
         (authenticated)="onAuthenticated($event)"
       />
     </div>
   `,
 })
-export class AppComponent implements OnInit {
-  readonly activeView = signal<AppView>('citizen');
-  readonly currentUser = signal<CurrentUser>({ token: null, email: null });
-  readonly showAuthModal = signal<boolean>(false);
-  readonly dashboardRefreshCounter = signal<number>(0);
-
-  private readonly isBrowser: boolean;
+export class AppComponent {
+  sessionMessage: string | null = null;
+  private bannerTimer?: ReturnType<typeof setTimeout>;
 
   constructor(
-    private readonly api: EcolifeApiService,
-    @Inject(PLATFORM_ID) platformId: object,
+    readonly api: EcolifeApiService,
+    private readonly cdr: ChangeDetectorRef,
   ) {
-    this.isBrowser = isPlatformBrowser(platformId);
-  }
-
-  ngOnInit(): void {
-    this.syncCurrentUser();
-  }
-
-  private syncCurrentUser(): void {
-    this.currentUser.set(this.api.getCurrentUser());
-  }
-
-  activarVista(vista: AppView): void {
-    this.activeView.set(vista);
+    effect(() => {
+      this.api.currentUser();
+    });
   }
 
   onAuthButtonClick(): void {
-    const user = this.api.getCurrentUser();
+    const user = this.api.currentUser();
     if (user.token) {
-      if (this.isBrowser && confirm(`Sesión activa como: ${user.email}\n¿Deseas cerrar sesión?`)) {
-        this.api.logout();
-        this.syncCurrentUser();
-      }
+      this.api.logout();
+      this.mostrarMensaje(`Sesión cerrada para ${user.email}.`);
     } else {
-      this.showAuthModal.set(true);
+      this.api.requestLoginModal();
     }
   }
 
   onAuthenticated(email: string): void {
-    this.showAuthModal.set(false);
-    this.syncCurrentUser();
-    this.activarVista('dashboard');
-    if (this.isBrowser) {
-      alert(`¡Bienvenido al Centro de Fiscalización!\nSesión iniciada con éxito para ${email}.`);
-    }
+    this.api.clearLoginModalRequest();
+    this.mostrarMensaje(`¡Sesión iniciada correctamente como ${email}!`);
   }
 
-  onNewReportCreated(_reporte: Incidente): void {
-    this.dashboardRefreshCounter.update((n) => n + 1);
+  private mostrarMensaje(msg: string): void {
+    this.sessionMessage = msg;
+    if (this.bannerTimer) clearTimeout(this.bannerTimer);
+    this.bannerTimer = setTimeout(() => {
+      this.sessionMessage = null;
+      this.cdr.markForCheck();
+    }, 5000);
   }
 }

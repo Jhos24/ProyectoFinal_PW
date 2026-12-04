@@ -1017,7 +1017,8 @@ textarea:focus-visible,
   min-width: 220px;
 }
 
-.search-input {
+.search-input,
+.form-control.search-input {
   width: 100%;
   padding: 0.65rem 0.95rem 0.65rem 2.3rem;
   border-radius: var(--radius-md);
@@ -1233,6 +1234,10 @@ textarea:focus-visible,
   margin: 0;
 }
 
+.modal-overlay .modal-dialog.modal-lg {
+  max-width: 760px;
+}
+
 .modal-overlay .modal-content {
   background: #ffffff;
   border-radius: var(--radius-xl);
@@ -1244,6 +1249,10 @@ textarea:focus-visible,
   position: relative;
   max-height: 90vh;
   overflow-y: auto;
+}
+
+.modal-overlay .modal-dialog.modal-lg .modal-content {
+  max-width: 760px;
 }
 
 .modal-overlay.modal-active .modal-content {

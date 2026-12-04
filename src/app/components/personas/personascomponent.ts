@@ -4,38 +4,29 @@ import {
   Component,
   HostListener,
   Inject,
-  Input,
-  OnChanges,
   OnInit,
   PLATFORM_ID,
-  SimpleChanges,
 } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { Persona } from '../../models/persona.model';
 import { EcolifeApiService } from '../../services/ecolife-api.service';
 
 /**
- * Módulo 3: Directorio y Gestión de Personas (CRUD Completo).
- * Refactorizado en componente modular Angular + Bootstrap 5.
+ * Módulo 3: Directorio y Gestión de Personas (CRUD Completo con Bootstrap 5).
  */
 @Component({
   selector: 'app-personas',
   standalone: true,
   imports: [CommonModule, FormsModule],
   template: `
-    <section
-      id="view-personas"
-      class="module-section"
-      [class.active-view]="isActive"
-      aria-labelledby="heading-personas"
-    >
-      <div class="personas-container container-fluid px-3">
+    <section id="view-personas" class="module-section active-view" aria-labelledby="heading-personas">
+      <div class="personas-container container-fluid px-0">
         <!-- Barra Superior del Directorio de Personas -->
         <div class="dashboard-header-bar d-flex align-items-center justify-content-between flex-wrap gap-3">
           <div>
             <div class="d-flex align-items-center gap-2 mb-1">
               <span class="badge-role-pill badge rounded-pill">Padrón Institucional</span>
-              <span class="code-badge badge">SQL Server: EjercicioDB</span>
+              <span class="code-badge badge">SQL Server 3FN • Tabla Persona</span>
             </div>
             <h1 id="heading-personas" class="dash-title">Directorio Cívico de Personas</h1>
             <p class="dash-subtitle">
@@ -65,7 +56,6 @@ import { EcolifeApiService } from '../../services/ecolife-api.service';
           </div>
         </div>
 
-        <!-- Banner de Feedback y Notificaciones (Bootstrap alert) -->
         @if (feedbackMessage) {
           <div
             id="personas-feedback-banner"
@@ -89,64 +79,71 @@ import { EcolifeApiService } from '../../services/ecolife-api.service';
           </div>
         }
 
-        <!-- Tarjetas de Métricas (KPIs de Personas) -->
-        <div class="kpi-grid" role="region" aria-label="Estadísticas del Padrón de Personas">
-          <div class="kpi-card card kpi-total">
-            <div class="kpi-header">
-              <span class="kpi-label">Total Personas Registradas</span>
-              <div class="kpi-icon-badge" aria-hidden="true">👥</div>
+        <!-- Tarjetas de Métricas (KPIs de Personas con Bootstrap Grid) -->
+        <div class="row g-3" role="region" aria-label="Estadísticas del Padrón de Personas">
+          <div class="col-12 col-md-4">
+            <div class="kpi-card card kpi-total h-100">
+              <div class="kpi-header">
+                <span class="kpi-label">Total Personas Registradas</span>
+                <div class="kpi-icon-badge" aria-hidden="true">👥</div>
+              </div>
+              <span id="kpi-total-personas" class="kpi-value">{{ totalPersonasDisplay }}</span>
+              <span class="kpi-meta">Almacenadas en Microsoft SQL Server</span>
             </div>
-            <span id="kpi-total-personas" class="kpi-value">{{ totalPersonasDisplay }}</span>
-            <span class="kpi-meta">Almacenadas en Microsoft SQL Server</span>
           </div>
 
-          <div class="kpi-card card kpi-resolved">
-            <div class="kpi-header">
-              <span class="kpi-label">Conexión Backend</span>
-              <div class="kpi-icon-badge" aria-hidden="true">⚡</div>
+          <div class="col-12 col-md-4">
+            <div class="kpi-card card kpi-resolved h-100">
+              <div class="kpi-header">
+                <span class="kpi-label">Conexión Backend</span>
+                <div class="kpi-icon-badge" aria-hidden="true">⚡</div>
+              </div>
+              <span class="kpi-value" style="font-size: 1.55rem; color: var(--eco-green-700);">
+                FastAPI REST
+              </span>
+              <span class="kpi-meta">Endpoints /personas activos</span>
             </div>
-            <span class="kpi-value" style="font-size: 1.55rem; color: var(--eco-green-700);">
-              FastAPI 0.162
-            </span>
-            <span class="kpi-meta">Endpoints REST /personas activos</span>
           </div>
 
-          <div class="kpi-card card kpi-time">
-            <div class="kpi-header">
-              <span class="kpi-label">Validación de DNI</span>
-              <div class="kpi-icon-badge" aria-hidden="true">🪪</div>
+          <div class="col-12 col-md-4">
+            <div class="kpi-card card kpi-time h-100">
+              <div class="kpi-header">
+                <span class="kpi-label">Validación de DNI</span>
+                <div class="kpi-icon-badge" aria-hidden="true">🪪</div>
+              </div>
+              <span class="kpi-value" style="font-size: 1.55rem; color: var(--eco-teal-500);">
+                8 Dígitos
+              </span>
+              <span class="kpi-meta">Estándar nacional RENIEC</span>
             </div>
-            <span class="kpi-value" style="font-size: 1.55rem; color: var(--eco-teal-500);">
-              8 Dígitos
-            </span>
-            <span class="kpi-meta">Estándar nacional RENIEC</span>
           </div>
         </div>
 
-        <!-- Tabla y Barra de Herramientas (Bootstrap card + table) -->
+        <!-- Tabla y Barra de Herramientas -->
         <div class="table-card-wrapper card" role="region" aria-labelledby="heading-personas-table">
           <div class="card-title-group mb-3">
             <h2 id="heading-personas-table" class="card-heading">Padrón de Personas</h2>
             <span class="code-badge badge">CRUD Habilitado</span>
           </div>
 
-          <!-- Barra de Búsqueda y Filtros -->
-          <div class="table-toolbar d-flex align-items-center justify-content-between flex-wrap gap-2 mb-3">
-            <div class="search-input-wrapper flex-grow-1" style="max-width: 480px;">
-              <span class="search-icon" aria-hidden="true">🔍</span>
-              <input
-                type="text"
-                id="personas-search-input"
-                name="searchTerm"
-                class="form-control search-input"
-                placeholder="Buscar por DNI o nombre..."
-                aria-label="Buscar persona por DNI o nombre"
-                [(ngModel)]="searchTerm"
-                (ngModelChange)="filtrarPersonas($event)"
-                (keydown.enter)="$event.preventDefault(); ejecutarBusquedaDni(searchTerm.trim())"
-              />
+          <div class="row g-2 align-items-center mb-3">
+            <div class="col-12 col-md-6">
+              <div class="search-input-wrapper w-100">
+                <span class="search-icon" aria-hidden="true">🔍</span>
+                <input
+                  type="text"
+                  id="personas-search-input"
+                  name="searchTerm"
+                  class="form-control search-input"
+                  placeholder="Buscar por DNI o nombre..."
+                  aria-label="Buscar persona por DNI o nombre"
+                  [(ngModel)]="searchTerm"
+                  (ngModelChange)="filtrarPersonas($event)"
+                  (keydown.enter)="$event.preventDefault(); ejecutarBusquedaDni(searchTerm.trim())"
+                />
+              </div>
             </div>
-            <div class="d-flex gap-2 align-items-center flex-wrap">
+            <div class="col-12 col-md-6 d-flex gap-2 justify-content-md-end flex-wrap">
               <button
                 type="button"
                 id="btn-search-dni"
@@ -168,7 +165,6 @@ import { EcolifeApiService } from '../../services/ecolife-api.service';
             </div>
           </div>
 
-          <!-- Contenedor de la Tabla -->
           <div class="table-responsive">
             <table
               class="table table-hover align-middle incident-table personas-table mb-0"
@@ -198,9 +194,7 @@ import { EcolifeApiService } from '../../services/ecolife-api.service';
                       <strong class="d-block mt-1" style="color: var(--status-critical-text);">
                         Error de Conexión con el Backend
                       </strong>
-                      <p class="my-2" style="font-size: 0.85rem; color: var(--eco-slate-600);">
-                        {{ tableErrorMessage }}
-                      </p>
+                      <p class="my-2 small text-muted">{{ tableErrorMessage }}</p>
                       <button
                         type="button"
                         id="btn-retry-personas"
@@ -218,9 +212,7 @@ import { EcolifeApiService } from '../../services/ecolife-api.service';
                       <strong class="d-block mt-1" style="color: var(--status-critical-text);">
                         Persona no encontrada
                       </strong>
-                      <p class="my-2" style="font-size: 0.85rem; color: var(--eco-slate-600);">
-                        {{ tableErrorMessage }}
-                      </p>
+                      <p class="my-2 small text-muted">{{ tableErrorMessage }}</p>
                       <button
                         type="button"
                         id="btn-show-all-personas"
@@ -235,10 +227,8 @@ import { EcolifeApiService } from '../../services/ecolife-api.service';
                   <tr>
                     <td colspan="5" class="table-state-cell">
                       <span style="font-size: 2.2rem;" aria-hidden="true">👥</span>
-                      <strong class="d-block mt-1" style="color: var(--eco-slate-800);">
-                        No se encontraron personas
-                      </strong>
-                      <p class="mt-1 mb-0" style="font-size: 0.85rem; color: var(--eco-slate-500);">
+                      <strong class="d-block mt-1">No se encontraron personas</strong>
+                      <p class="mt-1 mb-0 small text-muted">
                         No hay registros que coincidan con la búsqueda o el padrón está vacío.
                       </p>
                     </td>
@@ -272,20 +262,6 @@ import { EcolifeApiService } from '../../services/ecolife-api.service';
                             [attr.aria-label]="'Editar ' + (p.nombre || '')"
                             (click)="abrirModalEditar(p.dni)"
                           >
-                            <svg
-                              width="15"
-                              height="15"
-                              viewBox="0 0 24 24"
-                              fill="none"
-                              stroke="currentColor"
-                              stroke-width="2.2"
-                              stroke-linecap="round"
-                              stroke-linejoin="round"
-                              aria-hidden="true"
-                            >
-                              <path d="M12 20h9" />
-                              <path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z" />
-                            </svg>
                             <span>Editar</span>
                           </button>
                           <button
@@ -295,24 +271,6 @@ import { EcolifeApiService } from '../../services/ecolife-api.service';
                             [attr.aria-label]="'Eliminar ' + (p.nombre || '')"
                             (click)="abrirModalEliminar(p.dni, p.nombre)"
                           >
-                            <svg
-                              width="15"
-                              height="15"
-                              viewBox="0 0 24 24"
-                              fill="none"
-                              stroke="currentColor"
-                              stroke-width="2.2"
-                              stroke-linecap="round"
-                              stroke-linejoin="round"
-                              aria-hidden="true"
-                            >
-                              <polyline points="3 6 5 6 21 6" />
-                              <path
-                                d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"
-                              />
-                              <line x1="10" y1="11" x2="10" y2="17" />
-                              <line x1="14" y1="11" x2="14" y2="17" />
-                            </svg>
                             <span>Eliminar</span>
                           </button>
                         </div>
@@ -344,11 +302,7 @@ import { EcolifeApiService } from '../../services/ecolife-api.service';
               <h2 id="modal-persona-title" class="modal-title">
                 {{ editingDni ? 'Editar Datos de Persona' : 'Registrar Nueva Persona' }}
               </h2>
-              <p
-                id="modal-persona-subtitle"
-                class="mb-0 mt-1"
-                style="font-size: 0.85rem; color: var(--eco-slate-500);"
-              >
+              <p id="modal-persona-subtitle" class="mb-0 mt-1 small text-muted">
                 {{
                   editingDni
                     ? 'Actualiza los datos asociados al DNI ' + editingDni + '.'
@@ -371,14 +325,14 @@ import { EcolifeApiService } from '../../services/ecolife-api.service';
             <div class="modal-body">
               <div class="form-group mb-2">
                 <label class="form-label" for="persona-dni">
-                  Documento Nacional de Identidad (DNI):
-                  <span style="color: var(--status-critical-text);">*</span>
+                  Documento Nacional de Identidad (DNI): <span class="text-danger">*</span>
                 </label>
                 <input
                   type="text"
                   id="persona-dni"
                   name="dni"
                   class="form-control input-text"
+                  [class.is-invalid]="!!fieldErrors.dni"
                   placeholder="Ej: 12345678"
                   maxlength="8"
                   pattern="[0-9]{8}"
@@ -387,53 +341,69 @@ import { EcolifeApiService } from '../../services/ecolife-api.service';
                   [disabled]="!!editingDni"
                   [readOnly]="!!editingDni"
                   [(ngModel)]="formDni"
+                  (ngModelChange)="fieldErrors.dni = undefined"
                 />
-                <span id="persona-dni-help" class="form-help-text">
-                  {{
-                    editingDni
-                      ? 'El DNI es el identificador único y no puede ser modificado.'
-                      : 'Documento Nacional de Identidad de 8 dígitos numéricos.'
-                  }}
-                </span>
+                @if (fieldErrors.dni) {
+                  <div class="invalid-feedback d-block">{{ fieldErrors.dni }}</div>
+                } @else {
+                  <span id="persona-dni-help" class="form-help-text">
+                    {{
+                      editingDni
+                        ? 'El DNI es el identificador único y no puede ser modificado.'
+                        : 'Documento Nacional de Identidad de 8 dígitos numéricos.'
+                    }}
+                  </span>
+                }
               </div>
 
               <div class="form-group mb-2">
                 <label class="form-label" for="persona-nombre">
-                  Nombre Completo: <span style="color: var(--status-critical-text);">*</span>
+                  Nombre Completo: <span class="text-danger">*</span>
                 </label>
                 <input
                   type="text"
                   id="persona-nombre"
                   name="nombre"
                   class="form-control input-text"
+                  [class.is-invalid]="!!fieldErrors.nombre"
                   placeholder="Ej: Ana Torres Mendoza"
                   maxlength="100"
                   required
                   [(ngModel)]="formNombre"
+                  (ngModelChange)="fieldErrors.nombre = undefined"
                 />
-                <span class="form-help-text">Nombres y apellidos (entre 1 y 100 caracteres).</span>
+                @if (fieldErrors.nombre) {
+                  <div class="invalid-feedback d-block">{{ fieldErrors.nombre }}</div>
+                } @else {
+                  <span class="form-help-text">Nombres y apellidos (solo letras, entre 2 y 100 caracteres).</span>
+                }
               </div>
 
               <div class="form-group mb-2">
                 <label class="form-label" for="persona-fecha-nac">
-                  Fecha de Nacimiento: <span style="color: var(--status-critical-text);">*</span>
+                  Fecha de Nacimiento: <span class="text-danger">*</span>
                 </label>
                 <input
                   type="date"
                   id="persona-fecha-nac"
                   name="fechaNacimiento"
                   class="form-control input-text"
+                  [class.is-invalid]="!!fieldErrors.fechaNacimiento"
                   required
                   [(ngModel)]="formFechaNacimiento"
+                  (ngModelChange)="fieldErrors.fechaNacimiento = undefined"
                 />
-                <span class="form-help-text">Formato estándar AAAA-MM-DD.</span>
+                @if (fieldErrors.fechaNacimiento) {
+                  <div class="invalid-feedback d-block">{{ fieldErrors.fechaNacimiento }}</div>
+                } @else {
+                  <span class="form-help-text">Formato estándar AAAA-MM-DD (entre 1900 y hoy).</span>
+                }
               </div>
 
               @if (modalFormError) {
                 <div
                   id="modal-persona-error"
-                  class="alert alert-danger py-2 px-3 mt-2 mb-0"
-                  style="background: var(--status-critical-bg); color: var(--status-critical-text); border: 1.5px solid var(--status-critical-border); font-size: 0.875rem; font-weight: 600;"
+                  class="alert alert-danger py-2 px-3 mt-2 mb-0 small"
                   role="alert"
                 >
                   {{ modalFormError }}
@@ -483,11 +453,7 @@ import { EcolifeApiService } from '../../services/ecolife-api.service';
       <div class="modal-dialog modal-dialog-centered" style="max-width: 460px;">
         <div class="modal-content">
           <div class="modal-header">
-            <h2
-              id="modal-delete-title"
-              class="modal-title"
-              style="color: var(--status-critical-text);"
-            >
+            <h2 id="modal-delete-title" class="modal-title text-danger">
               Confirmar Eliminación
             </h2>
             <button
@@ -502,17 +468,15 @@ import { EcolifeApiService } from '../../services/ecolife-api.service';
           </div>
           <div class="modal-body text-center py-3 px-2">
             <div style="font-size: 2.75rem; margin-bottom: 0.5rem;" aria-hidden="true">🗑️</div>
-            <p class="fw-bold mb-2" style="font-size: 1rem; color: var(--eco-slate-900);">
+            <p class="fw-bold mb-2 text-dark">
               ¿Estás seguro de eliminar este registro del padrón?
             </p>
-            <p class="mb-3" style="font-size: 0.875rem; color: var(--eco-slate-600);">
+            <p class="mb-3 small text-muted">
               Se eliminará permanentemente a
-              <strong id="delete-persona-name" style="color: var(--eco-slate-900);">
-                {{ deletingNombre }}
-              </strong>
+              <strong id="delete-persona-name" class="text-dark">{{ deletingNombre }}</strong>
               con DNI
               <span id="delete-persona-dni" class="code-badge badge">{{ deletingDni }}</span>
-              de la base de datos SQL Server. Esta acción no se puede deshacer.
+              de la base de datos SQL Server.
             </p>
           </div>
           <div class="modal-footer justify-content-center gap-3">
@@ -539,9 +503,7 @@ import { EcolifeApiService } from '../../services/ecolife-api.service';
     </div>
   `,
 })
-export class PersonasComponent implements OnInit, OnChanges {
-  @Input() isActive = false;
-
+export class PersonasComponent implements OnInit {
   personasList: Persona[] = [];
   displayedPersonas: Persona[] = [];
   totalPersonasDisplay = '--';
@@ -557,16 +519,15 @@ export class PersonasComponent implements OnInit, OnChanges {
 
   isRefreshing = false;
 
-  // Estado Modal Crear/Editar
   showFormModal = false;
   editingDni: string | null = null;
   formDni = '';
   formNombre = '';
   formFechaNacimiento = '';
   modalFormError: string | null = null;
+  fieldErrors: { dni?: string; nombre?: string; fechaNacimiento?: string } = {};
   isSavingPersona = false;
 
-  // Estado Modal Eliminar
   showDeleteModal = false;
   deletingDni: string | null = null;
   deletingNombre = '--';
@@ -585,13 +546,6 @@ export class PersonasComponent implements OnInit, OnChanges {
   ngOnInit(): void {
     if (!this.isBrowser) return;
     void this.cargarPersonas();
-  }
-
-  ngOnChanges(changes: SimpleChanges): void {
-    if (!this.isBrowser) return;
-    if (changes['isActive'] && this.isActive && !changes['isActive'].firstChange) {
-      void this.cargarPersonas();
-    }
   }
 
   @HostListener('document:keydown.escape')
@@ -623,7 +577,6 @@ export class PersonasComponent implements OnInit, OnChanges {
       this.tableState = 'ready';
     } catch (error) {
       const msg = error instanceof Error ? error.message : String(error);
-      console.error('Error al cargar personas:', error);
       this.tableErrorMessage = msg;
       this.tableState = 'error';
       this.mostrarFeedback(`Error al conectar con la API de personas: ${msg}`, 'error');
@@ -687,12 +640,14 @@ export class PersonasComponent implements OnInit, OnChanges {
     this.formNombre = '';
     this.formFechaNacimiento = '';
     this.modalFormError = null;
+    this.fieldErrors = {};
     this.showFormModal = true;
   }
 
   async abrirModalEditar(dni: string): Promise<void> {
     this.editingDni = dni;
     this.modalFormError = null;
+    this.fieldErrors = {};
 
     let persona = this.personasList.find((p) => p.dni === dni);
     if (!persona) {
@@ -724,33 +679,45 @@ export class PersonasComponent implements OnInit, OnChanges {
     }
   }
 
+  private validarFormulario(): boolean {
+    const dni = this.formDni.trim();
+    const nombre = this.formNombre.trim();
+    const fechaNacimiento = this.formFechaNacimiento;
+    const nombreRegex = /^[A-Za-zÁÉÍÓÚÜÑáéíóúüñ\s.'-]+$/;
+
+    this.fieldErrors = {};
+    this.modalFormError = null;
+
+    if (!this.editingDni && !/^\d{8}$/.test(dni)) {
+      this.fieldErrors.dni = 'El DNI debe contener exactamente 8 dígitos numéricos.';
+    }
+
+    if (!nombre || nombre.length < 2 || nombre.length > 100 || !nombreRegex.test(nombre)) {
+      this.fieldErrors.nombre =
+        'Ingresa un nombre válido (solo letras, entre 2 y 100 caracteres).';
+    }
+
+    const hoy = new Date().toISOString().split('T')[0] ?? '';
+    if (!fechaNacimiento) {
+      this.fieldErrors.fechaNacimiento = 'Selecciona una fecha de nacimiento válida.';
+    } else if (fechaNacimiento > hoy) {
+      this.fieldErrors.fechaNacimiento = 'La fecha de nacimiento no puede ser futura.';
+    } else if (fechaNacimiento < '1900-01-01') {
+      this.fieldErrors.fechaNacimiento = 'La fecha debe ser posterior a 1900-01-01.';
+    }
+
+    return Object.keys(this.fieldErrors).length === 0;
+  }
+
   async guardarPersona(): Promise<void> {
+    if (!this.validarFormulario()) {
+      return;
+    }
+
     const dni = this.formDni.trim();
     const nombre = this.formNombre.trim();
     const fechaNacimiento = this.formFechaNacimiento;
 
-    if (!this.editingDni && !/^\d{8}$/.test(dni)) {
-      this.modalFormError = 'El DNI debe contener exactamente 8 dígitos numéricos.';
-      return;
-    }
-
-    if (!nombre || nombre.length < 1 || nombre.length > 100) {
-      this.modalFormError = 'El nombre debe tener entre 1 y 100 caracteres.';
-      return;
-    }
-
-    if (!fechaNacimiento) {
-      this.modalFormError = 'Por favor selecciona una fecha de nacimiento válida.';
-      return;
-    }
-
-    const hoy = new Date().toISOString().split('T')[0] ?? '';
-    if (fechaNacimiento > hoy) {
-      this.modalFormError = 'La fecha de nacimiento no puede ser una fecha futura.';
-      return;
-    }
-
-    this.modalFormError = null;
     this.isSavingPersona = true;
 
     try {
@@ -762,13 +729,12 @@ export class PersonasComponent implements OnInit, OnChanges {
         await this.api.crearPersona({ dni, nombre, fechaNacimiento });
         this.cerrarModalFormulario();
         this.mostrarFeedback(
-          `¡Persona con DNI ${dni} registrada con éxito en el sistema!`,
+          `¡Persona con DNI ${dni} registrada con éxito en SQL Server!`,
           'success',
         );
       }
       await this.cargarPersonas();
     } catch (error) {
-      console.error('Error al guardar persona:', error);
       this.modalFormError = error instanceof Error ? error.message : String(error);
     } finally {
       this.isSavingPersona = false;
@@ -803,13 +769,12 @@ export class PersonasComponent implements OnInit, OnChanges {
       await this.api.eliminarPersona(dniEliminado);
       this.cerrarModalEliminar();
       this.mostrarFeedback(
-        `Persona con DNI ${dniEliminado} eliminada correctamente de la base de datos.`,
+        `Persona con DNI ${dniEliminado} eliminada correctamente de SQL Server.`,
         'success',
       );
       await this.cargarPersonas();
     } catch (error) {
       const msg = error instanceof Error ? error.message : String(error);
-      console.error('Error al eliminar persona:', error);
       this.mostrarFeedback(
         `No se pudo eliminar la persona con DNI ${dniEliminado}: ${msg}`,
         'error',
@@ -823,11 +788,7 @@ export class PersonasComponent implements OnInit, OnChanges {
   private mostrarFeedback(mensaje: string, tipo: 'success' | 'error' = 'success'): void {
     this.feedbackMessage = mensaje;
     this.feedbackType = tipo;
-    this.cdr.markForCheck();
-
-    if (this.feedbackTimer) {
-      clearTimeout(this.feedbackTimer);
-    }
+    if (this.feedbackTimer) clearTimeout(this.feedbackTimer);
     if (tipo === 'success') {
       this.feedbackTimer = setTimeout(() => {
         this.feedbackMessage = null;
@@ -850,14 +811,9 @@ export class PersonasComponent implements OnInit, OnChanges {
   }
 
   getEdadLabel(fechaStr: string): string {
-    const edad = this.calcularEdad(fechaStr);
-    return edad !== null ? `${edad} años` : 'No disponible';
-  }
-
-  private calcularEdad(fechaStr: string): number | null {
-    if (!fechaStr) return null;
+    if (!fechaStr) return 'No disponible';
     const fecha = new Date(fechaStr);
-    if (Number.isNaN(fecha.getTime())) return null;
+    if (Number.isNaN(fecha.getTime())) return 'No disponible';
 
     const hoy = new Date();
     let edad = hoy.getFullYear() - fecha.getFullYear();
@@ -865,6 +821,6 @@ export class PersonasComponent implements OnInit, OnChanges {
     if (m < 0 || (m === 0 && hoy.getDate() < fecha.getDate())) {
       edad--;
     }
-    return edad >= 0 ? edad : null;
+    return edad >= 0 ? `${edad} años` : 'No disponible';
   }
 }

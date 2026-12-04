@@ -5,21 +5,26 @@ import pyodbc
 from backend.core.config import db_settings
 
 
+def _connect_with_fallback(conn_str: str) -> pyodbc.Connection:
+    """Intenta conectar con la cadena principal y fallbacks locales estándar de SQL Server."""
+    try:
+        return pyodbc.connect(conn_str, timeout=5)
+    except Exception as primary_error:
+        if db_settings.server in (".", "localhost", "127.0.0.1"):
+            for instance in (r".\SQLEXPRESS", r".\SQL2025"):
+                alt_conn = conn_str.replace(
+                    f"SERVER={db_settings.server};", f"SERVER={instance};"
+                )
+                try:
+                    return pyodbc.connect(alt_conn, timeout=5)
+                except Exception:
+                    pass
+        raise primary_error
+
+
 def get_db_connection() -> pyodbc.Connection:
     """Abre y retorna una conexión directa pyodbc a SQL Server."""
-    try:
-        return pyodbc.connect(db_settings.connection_string)
-    except Exception as primary_error:
-        # Fallback transparente para instancias nombradas locales como .\SQL2025
-        if db_settings.server in (".", "localhost", "127.0.0.1"):
-            alt_conn = db_settings.connection_string.replace(
-                f"SERVER={db_settings.server};", r"SERVER=.\SQL2025;"
-            )
-            try:
-                return pyodbc.connect(alt_conn)
-            except Exception:
-                pass
-        raise primary_error
+    return _connect_with_fallback(db_settings.connection_string)
 
 
 @contextmanager
